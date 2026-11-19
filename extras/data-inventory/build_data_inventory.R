@@ -23,8 +23,16 @@
 ##                         Anchors: production_ghg = refining_sites_cons_ghg_2019_2045,
 ##                         health = refining_mortality, labor = annual_all_impacts_labor,
 ##                         equity = demographic_npv_df, figure_1 = figure_1
-##   n_saved_outputs_downstream  saved output files that depend on the input
-##                         (0 = the input does not reach any saved output)
+##   n_paper/intermediate/extra_outputs_downstream  saved outputs that depend on the
+##                         input, by group (paper = figure-1..5, figures-si, tables;
+##                         intermediate = file_type health/labor; extra = "extra").
+##                         Some SI figures are saved as "extra", so an input that
+##                         reaches only extras is flagged "check", not "no".
+##   used_in_analysis_graph  "yes" if the input reaches a paper output, otherwise
+##                         which kind of output it stops at (or none)
+##   used_in_analysis      used_in_analysis_graph, replaced by used_override from the
+##                         curated file where the code shows the dependency does not
+##                         carry values into results (see used_override_reason)
 ##   observed_years_in_store  year columns (or year-named columns) in the target(s)
 ##                         that read the input, from the built _targets/ store
 ## Rows of kind "upstream (before-targets)" are inputs to scripts outside the
@@ -139,10 +147,17 @@ anchors <- c(
   feeds_equity = "demographic_npv_df",
   feeds_figure_1 = "figure_1"
 )
-## saved outputs = file targets that write to save_path
-output_targets <- manifest[
+## saved outputs = file targets that write to save_path, grouped as
+##   extra        figure_number = "extra"
+##   intermediate file_type = "health" or "labor" (intermediate data files)
+##   paper        everything else (figure-1 ... figure-5, figures-si, tables)
+outputs <- manifest[
   format == "file" & grepl("simple_fwrite_repo|simple_ggsave_repo|save_path", command),
-  name
+  .(name, output_group = fifelse(
+    grepl('figure_number = "extra"', command, fixed = TRUE),
+    "extra",
+    fifelse(grepl('file_type = "(health|labor)"', command), "intermediate", "paper")
+  ))
 ]
 downstream <- function(t) {
   if (is.na(t) || !t %in% igraph::V(g)$name) return(character(0))
@@ -151,10 +166,49 @@ downstream <- function(t) {
 reach <- rbindlist(lapply(curated$target_name, function(t) {
   ds <- downstream(t)
   out <- as.list(vapply(anchors, function(a) if (length(ds)) a %in% ds else NA, logical(1)))
-  out$n_saved_outputs_downstream <- if (length(ds)) sum(ds %in% output_targets) else NA_integer_
+  for (grp in c("paper", "intermediate", "extra")) {
+    out[[paste0("n_", grp, "_outputs_downstream")]] <-
+      if (length(ds)) sum(ds %in% outputs[output_group == grp, name]) else NA_integer_
+  }
   out
 }))
 curated <- cbind(curated, reach)
+
+## used in the analysis?
+##   computed from the graph: does the input reach a paper output (figures, SI
+##   figures, tables)? used_override in the curated file replaces this where the
+##   code shows the dependency does not carry values into results (reason given
+##   in used_override_reason).
+curated[, used_in_analysis_graph := fcase(
+  is.na(n_paper_outputs_downstream), NA_character_,
+  n_paper_outputs_downstream > 0, "yes",
+  n_intermediate_outputs_downstream > 0, "no - intermediate outputs only",
+  ## some SI figures are saved with figure_number = "extra" (e.g. SI Fig 4 inputs in
+  ## extra-figure-3), so this case needs a manual check / used_override
+  n_extra_outputs_downstream > 0, "check - extra outputs only",
+  default = "no - reaches no saved output"
+)]
+curated[, used_in_analysis := fifelse(
+  !is.na(used_override) & used_override != "",
+  used_override,
+  used_in_analysis_graph
+)]
+## upstream rows: used if the pipeline input they feed is used (by curated description)
+curated[input_kind == "upstream (before-targets)", used_in_analysis := "yes - via before-targets script"]
+curated[input_id == "upstream_lodes_2019", used_in_analysis := "yes - SI robustness only (SI Figs 12-13)"]
+
+## curated update_candidate should agree with the computed use flag
+mismatch <- curated[
+  (grepl("^no - not used", update_candidate) & grepl("^yes", used_in_analysis)) |
+    (!grepl("^no - not used", update_candidate) & grepl("^no", used_in_analysis)),
+  input_id
+]
+if (length(mismatch)) {
+  warning(
+    "update_candidate disagrees with used_in_analysis for: ",
+    paste(mismatch, collapse = ", ")
+  )
+}
 
 ## year range observed in the built store -------------------------------------------
 year_range <- function(x) {
@@ -200,9 +254,12 @@ if (scan_store && dir.exists("_targets")) {
 col_order <- c(
   "input_id", "input_kind", "category", "description", "source",
   "data_year", "year_basis", "observed_years_in_store", "paper_ref",
-  "update_flag", "update_decision", "notes",
+  "used_in_analysis", "update_candidate", "update_involves", "update_decision",
+  "flagged_by_tracey", "notes",
+  "used_in_analysis_graph", "used_override_reason",
   "produced_by", "path_in_data_folder", "parameter_value", "confidential", "in_public_folder",
-  names(anchors), "n_saved_outputs_downstream"
+  names(anchors),
+  "n_paper_outputs_downstream", "n_intermediate_outputs_downstream", "n_extra_outputs_downstream"
 )
 inventory <- curated[, ..col_order]
 kind_order <- c("file target", "in-command read", "upstream (before-targets)", "parameter")
