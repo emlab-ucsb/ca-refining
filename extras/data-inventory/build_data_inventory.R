@@ -4,16 +4,22 @@
 ## the year it represents and whether it is a candidate for updating.
 ##
 ## Two inputs:
-##   1. data_sources_curated.csv (hand-edited): description, source, data year,
-##      paper reference, update flag/decision. Edit this file to change those fields.
+##   1. data_sources_curated.csv (hand-edited): description, source, file path, data
+##      year, paper reference, update flag/decision. Edit this file to change those
+##      fields; description, source and file_path are copied unchanged to the inventory.
 ##   2. The pipeline itself (_targets.R), read with tar_manifest() / tar_network(),
 ##      and the built targets store (_targets/) when one exists. From these the
-##      script adds: file path, whether the file is in the public data folder,
+##      script adds: whether the file is in the public data folder,
 ##      whether it is confidential, which results each input feeds, the number of
 ##      saved outputs downstream, and the year range observed in the data.
 ##
+## file_path (curated): path(s) relative to the data folder, separated by " | ".
+##   Upstream files that are not in the data folder are prefixed "calepa-cn Drive: "
+##   (path in the calepa-cn project folder on the emlab shared drive) or
+##   "not in data folder ...". Blank for parameters. For pipeline inputs the script
+##   warns if file_path differs from the path(s) written in _targets.R.
+##
 ## Columns computed here (everything else comes from the curated file):
-##   path_in_data_folder   path(s) in the target command, relative to the data folder
 ##   parameter_value       value of a parameter target in _targets.R
 ##   confidential          TRUE if read from <data>/confidential-data/
 ##   in_public_folder      TRUE if the file exists in data-public (blank stubs ignored)
@@ -102,15 +108,29 @@ curated <- merge(
   all.x = TRUE,
   sort = FALSE
 )
-curated[, path_in_data_folder := fifelse(
+curated[, path_in_pipeline := fifelse(
   input_kind == "parameter",
   NA_character_,
   vapply(command, extract_paths, character(1))
 )]
 curated[input_kind == "parameter", parameter_value := command]
+## file_path comes from the curated file (so it is the same in both CSVs); for pipeline
+## inputs it should match the path(s) written in _targets.R
+path_mismatch <- curated[
+  !is.na(path_in_pipeline) & (is.na(file_path) | file_path != path_in_pipeline),
+  input_id
+]
+if (length(path_mismatch)) {
+  warning(
+    "file_path in data_sources_curated.csv differs from _targets.R for: ",
+    paste(path_mismatch, collapse = ", ")
+  )
+}
+## paths in the data folder have no location prefix ("calepa-cn Drive: ...", "not in ...")
+curated[, in_data_folder := !is.na(file_path) & !grepl("^(calepa-cn Drive:|not in )", file_path)]
 ## confidential = read from <data>/confidential-data/ when confidential_data_access is TRUE
 curated[, confidential := fifelse(
-  is.na(path_in_data_folder), NA, grepl("confidential-data/", path_in_data_folder)
+  !in_data_folder, NA, grepl("confidential-data/", file_path)
 )]
 
 ## is the file present in the public data folder? (data-public sits next to the
@@ -120,9 +140,9 @@ public_dir <- file.path(dirname(data_path), "data-public")
 curated[, in_public_folder := NA]
 if (dir.exists(public_dir)) {
   curated[
-    !is.na(path_in_data_folder) & input_kind %chin% c("file target", "in-command read"),
+    in_data_folder == TRUE,
     in_public_folder := vapply(
-      path_in_data_folder,
+      file_path,
       function(p) {
         parts <- trimws(strsplit(p, "|", fixed = TRUE)[[1]])
         ## ignore the blank stand-ins used when confidential_data_access is FALSE
@@ -253,12 +273,12 @@ if (scan_store && dir.exists("_targets")) {
 
 ## write ---------------------------------------------------------------------------------
 col_order <- c(
-  "input_id", "input_kind", "category", "description", "source",
+  "input_id", "input_kind", "category", "description", "source", "file_path",
   "data_year", "year_basis", "observed_years_in_store", "paper_ref",
   "used_in_analysis", "update_candidate", "update_involves", "update_decision",
-  "flagged_by_tracey", "notes",
+  "notes",
   "used_in_analysis_graph", "used_override_reason",
-  "produced_by", "path_in_data_folder", "parameter_value", "confidential", "in_public_folder",
+  "produced_by", "parameter_value", "confidential", "in_public_folder",
   names(anchors),
   "n_paper_outputs_downstream", "n_intermediate_outputs_downstream", "n_extra_outputs_downstream"
 )
