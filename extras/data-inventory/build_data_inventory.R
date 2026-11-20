@@ -26,10 +26,11 @@
 ##   n_paper/intermediate/extra_outputs_downstream  saved outputs that depend on the
 ##                         input, by group (paper = figure-1..5, figures-si, tables;
 ##                         intermediate = file_type health/labor; extra = "extra").
-##                         Some SI figures are saved as "extra", so an input that
-##                         reaches only extras is flagged "check", not "no".
-##   used_in_analysis_graph  "yes" if the input reaches a paper output, otherwise
-##                         which kind of output it stops at (or none)
+##                         Some SI figures are saved as "extra", so extras count
+##                         as analysis outputs.
+##   used_in_analysis_graph  "yes" if the input reaches a paper output, "yes - extra
+##                         outputs only" if it reaches only extras, otherwise which
+##                         kind of output it stops at (or none)
 ##   used_in_analysis      used_in_analysis_graph, replaced by used_override from the
 ##                         curated file where the code shows the dependency does not
 ##                         carry values into results (see used_override_reason)
@@ -182,10 +183,10 @@ curated <- cbind(curated, reach)
 curated[, used_in_analysis_graph := fcase(
   is.na(n_paper_outputs_downstream), NA_character_,
   n_paper_outputs_downstream > 0, "yes",
-  n_intermediate_outputs_downstream > 0, "no - intermediate outputs only",
   ## some SI figures are saved with figure_number = "extra" (e.g. SI Fig 4 inputs in
-  ## extra-figure-3), so this case needs a manual check / used_override
-  n_extra_outputs_downstream > 0, "check - extra outputs only",
+  ## extra-figure-3), so outputs saved as extra count as analysis outputs
+  n_extra_outputs_downstream > 0, "yes - extra outputs only",
+  n_intermediate_outputs_downstream > 0, "no - intermediate outputs only",
   default = "no - reaches no saved output"
 )]
 curated[, used_in_analysis := fifelse(
