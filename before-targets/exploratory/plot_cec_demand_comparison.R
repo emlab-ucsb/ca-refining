@@ -65,19 +65,35 @@ notes_common <- paste(
   "CEC gasoline x 0.9 (retail gasoline to CARBOB), applied to all CEC gasoline incl. aviation gasoline (and off-road gasoline when",
   "off-road is included), per Nov 10 2026 notes; CEC E85 excluded.",
   "CEC jet fuel: not yet known whether it includes interstate and military aviation. Paper jet fuel = intrastate + interstate + military.",
-  "CEC has no separate renewable diesel, renewable gasoline or SAF categories. Paper values are Figure 2 A/B (ITS BAU and LC1 + CEC 2017 jet).",
+  "CEC has no separate renewable diesel, renewable gasoline, or SAF categories. Paper values are Figure 2 A/B (ITS BAU and LC1 + CEC 2017 jet).",
+  sep = "\n"
+)
+## dyed diesel: CDTFA, Diesel Fuel and Motor Vehicle Fuel Tax industry topics
+## (https://cdtfa.ca.gov/taxes-and-fees/fuel-tax-and-fee-guides/diesel-fuel-and-motor-vehicle-fuel-tax/industry-topics.htm):
+## dyed diesel is "considered destined for nontaxable, off-highway uses", and its sales
+## are exempt from the diesel excise tax; registered qualified highway vehicle
+## operators, exempt bus operators, and government entities may use it on highways.
+## CDTFA diesel user refund FAQ (https://cdtfa.ca.gov/taxes-and-fees/refund-faq-users.htm):
+## tax is refunded to "the person that paid for the fuel and used the fuel off-highway",
+## so some off-road use is tax-paid (clear) diesel. CEC Off-Road (forecast README)
+## also includes gasoline and electricity.
+note_dyed <- paste(
+  "Dyed diesel is untaxed diesel 'destined for nontaxable, off-highway uses' (CDTFA), but it is not an exact match to CEC Off-Road: some dyed diesel is",
+  "used on highways (exempt buses, government entities), some off-road use is tax-paid diesel (refundable), and CEC Off-Road also includes gasoline and electricity.",
   sep = "\n"
 )
 notes_cdtfa <- paste(
   "History: CDTFA net taxable gasoline (incl. aviation gasoline; also x 0.9) and taxable diesel (net of refunds), calendar years 2017-2025.",
-  "CDTFA taxable diesel may exclude off-road (dyed) diesel (not verified). No CDTFA jet fuel history (taxable jet fuel is not total jet demand),",
-  "so the total panel has no history line.",
+  "CDTFA taxable diesel excludes dyed diesel, whose sales are exempt from the diesel excise tax (CDTFA). No CDTFA jet fuel history (taxable jet",
+  "fuel is not total jet demand), so the total panel has no history line.",
+  note_dyed,
   sep = "\n"
 )
 notes_cec_hist <- paste(
   "History: CEC 'California Transportation Fuel Consumption - Summary' (2020-06-01). Gasoline = finished + aviation gasoline (also x 0.9), 2003-2019.",
   "Diesel incl. off-road = finished diesel (2003-2019); excl. off-road = finished diesel less dyed diesel (2004-2019). Both include biodiesel and",
   "renewable diesel. Jet = commercial + military, 2004-2016. Total panel: history only for years with all three fuels (2004-2016).",
+  note_dyed,
   sep = "\n"
 )
 
@@ -230,7 +246,7 @@ plot_lines <- function(o, history = c("none", "cdtfa", "cec")) {
         "Petroleum fuels supplied by refineries: paper vs CEC 2025 IEPR", hist_label, " (", o, ")"
       ),
       subtitle = paste(
-        "Paper values exclude renewable gasoline, renewable diesel and SAF. Note the free y-axes. Lines are semi-transparent; darker where they overlap.",
+        "Paper values exclude renewable gasoline, renewable diesel, and SAF. Note the free y-axes. Lines are semi-transparent; darker where they overlap.",
         "Jet fuel: the four CEC lines overlap, as do the two paper lines (jet demand is nearly the same across scenarios).",
         sep = "\n"
       ),

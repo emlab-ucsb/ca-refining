@@ -26,7 +26,11 @@
 ##   Diesel       two versions (gallons):
 ##                  incl. off-road: finished diesel (2003-2019)
 ##                  excl. off-road: finished diesel less dyed diesel (2004-2019;
-##                  no dyed diesel value for 2003)
+##                  no dyed diesel value for 2003). Dyed diesel is untaxed diesel
+##                  "considered destined for nontaxable, off-highway uses" (CDTFA,
+##                  https://cdtfa.ca.gov/taxes-and-fees/fuel-tax-and-fee-guides/diesel-fuel-and-motor-vehicle-fuel-tax/industry-topics.htm),
+##                  so removing it approximates, but does not exactly match, CEC
+##                  Off-Road (see the dyed diesel note in plot_cec_demand_comparison.R).
 ##                Finished diesel includes biodiesel and renewable diesel (the file
 ##                also has a "less biodiesel & R-diesel" column).
 ##   Jet Fuel     commercial + military jet fuel (gallons; 2004-2016). The pipeline

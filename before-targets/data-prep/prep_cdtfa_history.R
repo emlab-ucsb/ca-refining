@@ -12,7 +12,11 @@
 ## five years (2017-2021, 2022-2026). 2026 is partial (Jan-Aug) and is dropped.
 ## Jet fuel is not included: CDTFA taxable jet fuel (~165 million gallons a year) is
 ## far below total jet fuel use, so it does not measure jet demand (metadata.md).
-## Taxable diesel may exclude off-road (dyed) diesel; not verified (metadata.md).
+## Taxable diesel excludes dyed diesel: CDTFA says dyed diesel is "considered destined
+## for nontaxable, off-highway uses" and its sales are exempt from the diesel excise tax
+## (https://cdtfa.ca.gov/taxes-and-fees/fuel-tax-and-fee-guides/diesel-fuel-and-motor-vehicle-fuel-tax/industry-topics.htm).
+## That is not the same as excluding all off-road diesel (see the dyed diesel note in
+## before-targets/exploratory/plot_cec_demand_comparison.R).
 ## No adjustments are applied here (no CARBOB factor); the plot script applies them.
 ##
 ## Output (revision-data/processed/):
