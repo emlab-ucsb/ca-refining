@@ -17,10 +17,19 @@
 ##     per GGE, and the electricity factor is 1/32.2), so
 ##     native units = GGE / factor.
 ##
-## Output (revision-data/processed/):
+## Conversion factors: the forecast's README sheet lists the same factors at full
+## precision but without units; conversion-units.xlsx rounds them to 4-5 significant
+## digits and adds the units. This script uses the full-precision README factors and
+## takes only the unit labels from conversion-units.xlsx (the two must agree within
+## 0.01%, which they do; largest difference 0.0044%, electricity).
+##
+## Outputs (revision-data/processed/):
 ##   cec_2025_iepr_fuel_demand_tidy.csv: one row per scenario x fuel x vehicle type
 ##   x year, with consumption in GGE and in native units. No adjustments are applied
 ##   here (no CARBOB factor, nothing dropped); the plot script applies those.
+##   cec_gge_conversion_factors.csv: fuel_type, gge_per_unit (full precision),
+##   native_unit. Read by prep_cec_consumption_history.R and prep_cdtfa_history.R,
+##   so run this script first.
 ##
 ## Run from the repo root:  Rscript before-targets/data-prep/prep_cec_demand_2025.R
 
@@ -53,21 +62,26 @@ stopifnot(
 )
 
 ## conversion factors -------------------------------------------------------------
-units <- as.data.table(read_excel(file_units, sheet = "conversion-units"))
-setnames(units, c("fuel_type", "gge_per_unit", "native_unit"))
+## unit labels (and rounded factors) from conversion-units.xlsx
+units_file <- as.data.table(read_excel(file_units, sheet = "conversion-units"))
+setnames(units_file, c("fuel_type", "rounded_factor", "native_unit"))
 ## the forecast labels electricity "Electric"; the conversion table says "Electricity"
-units[fuel_type == "Electricity", fuel_type := "Electric"]
+units_file[fuel_type == "Electricity", fuel_type := "Electric"]
 
-## check against the factors listed (without units) in the forecast README sheet
+## full-precision factors (without units) from the forecast README sheet
 readme <- as.data.table(read_excel(file_forecast, sheet = "README", col_names = FALSE))
 setnames(readme, c("key", "value"))
 first_factor <- which(readme$key == "Fuel Type") + 1
 readme_factors <- readme[first_factor:(first_factor + 7), .(
   fuel_type = fifelse(key == "Electricity", "Electric", key),
-  readme_factor = as.numeric(value)
+  gge_per_unit = as.numeric(value)
 )]
-chk <- merge(units, readme_factors, by = "fuel_type", all = TRUE)
-stopifnot(!anyNA(chk), chk[, all(abs(gge_per_unit / readme_factor - 1) < 1e-4)])
+
+## the two sources must list the same fuels and agree to rounding
+units <- merge(readme_factors, units_file, by = "fuel_type", all = TRUE)
+stopifnot(!anyNA(units), units[, all(abs(rounded_factor / gge_per_unit - 1) < 1e-4)])
+units[, rounded_factor := NULL]
+fwrite(units, file.path(out_path, "cec_gge_conversion_factors.csv"))
 
 ## every fuel in the forecast needs a factor
 stopifnot(all(unique(dt$fuel_type) %chin% units$fuel_type))

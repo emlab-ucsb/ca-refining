@@ -10,9 +10,11 @@
 ##     sheet "CA Fuel Consumption Data", "Source: California Energy Commission
 ##     technical staff". The pipeline reads a copy of this workbook
 ##     (..._GDS_rename.xlsx) for military jet fuel only (R/data-processing/cec_forecast.R).
-##   conversion-units.xlsx
-##     CEC GGE conversion factors (GGE per native unit), the same factors as the
-##     CEC 2025 IEPR forecast, so history and forecast are in the same GGE.
+##   processed/cec_gge_conversion_factors.csv
+##     CEC GGE conversion factors (GGE per native unit, full precision from the
+##     forecast README), written by prep_cec_demand_2025.R (run that first). The
+##     same factors as the CEC 2025 IEPR forecast, so history and forecast are in
+##     the same GGE.
 ##
 ## Fuel categories follow the CEC 2025 IEPR forecast:
 ##   Gasoline     finished gasoline + aviation gasoline (gallons; 2003-2019).
@@ -52,7 +54,7 @@ out_path <- file.path(rev_path, "processed")
 dir.create(out_path, showWarnings = FALSE)
 
 file_hist <- file.path(rev_path, "CEC", "California Transportion Fuel Consumption - Summary 2020-06-01 GDS.xlsx")
-file_units <- file.path(rev_path, "conversion-units.xlsx")
+file_units <- file.path(out_path, "cec_gge_conversion_factors.csv")
 
 ## read the main table ------------------------------------------------------------
 x <- as.data.table(read_excel(file_hist, sheet = "CA Fuel Consumption Data", col_names = FALSE, col_types = "text"))
@@ -100,9 +102,7 @@ long <- rbindlist(list(
 long <- long[!is.na(consumption_native)]
 
 ## to GGE with the CEC conversion factors ------------------------------------------------
-units <- as.data.table(read_excel(file_units, sheet = "conversion-units"))
-setnames(units, c("fuel_type", "gge_per_unit", "native_unit"))
-units[fuel_type == "Electricity", fuel_type := "Electric"]
+units <- fread(file_units)
 ## native units in the history file must match the units the factors apply to
 stopifnot(
   units[fuel_type == "Natural Gas", native_unit] == "Therms",

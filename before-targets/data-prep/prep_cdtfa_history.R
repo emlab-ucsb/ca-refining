@@ -6,7 +6,8 @@
 ## Inputs (candidate data, read from revision-data/CDTFA/; see metadata.md there):
 ##   MVF-10-Year-Report.xlsx     Net Taxable Gasoline Gallons (Including Aviation Gasoline)
 ##   Diesel-10-Year-Report.xlsx  Taxable Diesel Gallons, Net of Refunds
-##   conversion-units.xlsx       CEC GGE conversion factors (revision-data/)
+##   processed/cec_gge_conversion_factors.csv  CEC GGE conversion factors (full
+##                               precision), written by prep_cec_demand_2025.R (run that first)
 ## Each report has monthly values and a calendar-year "Total" row, in two blocks of
 ## five years (2017-2021, 2022-2026). 2026 is partial (Jan-Aug) and is dropped.
 ## Jet fuel is not included: CDTFA taxable jet fuel (~165 million gallons a year) is
@@ -62,8 +63,7 @@ stopifnot(
 )
 
 ## to GGE with the CEC conversion factors -------------------------------------------------
-units <- as.data.table(read_excel(file.path(rev_path, "conversion-units.xlsx"), sheet = "conversion-units"))
-setnames(units, c("fuel_type", "gge_per_unit", "native_unit"))
+units <- fread(file.path(out_path, "cec_gge_conversion_factors.csv"))
 stopifnot(units[fuel_type %chin% c("Gasoline", "Diesel"), all(grepl("^Gallons", native_unit))])
 cdtfa <- merge(cdtfa, units, by = "fuel_type", all.x = TRUE)
 cdtfa[, `:=`(consumption_native = total, consumption_gge = total * gge_per_unit)]
