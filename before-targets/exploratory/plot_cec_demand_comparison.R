@@ -202,8 +202,16 @@ plot_lines <- function(o, history = FALSE) {
       caption = if (history) paste(notes_common, notes_cdtfa, sep = "\n") else notes_common
     ) +
     theme_line +
-    theme(legend.position = "bottom", plot.caption = element_text(hjust = 0)) +
-    guides(color = guide_legend(nrow = 2, override.aes = list(alpha = 1)))
+    ## wide legend keys so the dashed / dot-dash patterns are visible
+    theme(
+      legend.position = "bottom",
+      plot.caption = element_text(hjust = 0),
+      legend.key.width = unit(1.6, "cm")
+    ) +
+    guides(
+      color = guide_legend(nrow = 2, override.aes = list(alpha = 1)),
+      linetype = guide_legend(override.aes = list(alpha = 1, color = "black"))
+    )
 }
 
 ## save ---------------------------------------------------------------------------------------
