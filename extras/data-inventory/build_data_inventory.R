@@ -1,25 +1,24 @@
 ## Data source inventory for the ERL revisions (extra; not part of the targets pipeline)
 ## ------------------------------------------------------------------------------
-## Builds extras/data-inventory/data_inventory.csv: one row per data source, with
+## Refreshes extras/data-inventory/data_inventory.csv: one row per data source, with
 ## the year it represents and whether it is a candidate for updating.
 ##
-## Two inputs:
-##   1. data_sources_curated.csv (hand-edited): description, source, file path, data
-##      year, paper reference, update flag/decision. Edit this file to change those
-##      fields; description, source and file_path are copied unchanged to the inventory.
-##   2. The pipeline itself (_targets.R), read with tar_manifest() / tar_network(),
-##      and the built targets store (_targets/) when one exists. From these the
-##      script adds: whether the file is in the public data folder,
-##      whether it is confidential, which results each input feeds, the number of
-##      saved outputs downstream, and the year range observed in the data.
+## data_inventory.csv holds two kinds of columns:
+##   1. Hand-edited columns (hand_cols below): description, source, file path, data
+##      year, paper reference, update flag/decision, use overrides, notes. Edit these
+##      directly in data_inventory.csv; the script reads them back and keeps them
+##      as they are. To add a data source, add a row and fill in these columns.
+##   2. Computed columns (listed below), rebuilt on every run from the pipeline
+##      (_targets.R, read with tar_manifest() / tar_network()) and the built targets
+##      store (_targets/) when one exists. Edits to these columns are overwritten.
 ##
-## file_path (curated): path(s) relative to the data folder, separated by " | ".
+## file_path (hand-edited): path(s) relative to the data folder, separated by " | ".
 ##   Upstream files that are not in the data folder are prefixed "calepa-cn Drive: "
 ##   (path in the calepa-cn project folder on the emlab shared drive) or
 ##   "not in data folder ...". Blank for parameters. For pipeline inputs the script
 ##   warns if file_path differs from the path(s) written in _targets.R.
 ##
-## Columns computed here (everything else comes from the curated file):
+## Columns computed here (everything else is hand-edited):
 ##   parameter_value       value of a parameter target in _targets.R
 ##   confidential          TRUE if read from <data>/confidential-data/
 ##   in_public_folder      TRUE if the file exists in data-public (blank stubs ignored)
@@ -37,8 +36,8 @@
 ##   used_in_analysis_graph  "yes" if the input reaches a paper output, "yes - extra
 ##                         outputs only" if it reaches only extras, otherwise which
 ##                         kind of output it stops at (or none)
-##   used_in_analysis      used_in_analysis_graph, replaced by used_override from the
-##                         curated file where the code shows the dependency does not
+##   used_in_analysis      used_in_analysis_graph, replaced by the hand-edited
+##                         used_override where the code shows the dependency does not
 ##                         carry values into results (see used_override_reason)
 ##   observed_years_in_store  year columns (or year-named columns) in the target(s)
 ##                         that read the input, from the built _targets/ store
@@ -54,8 +53,21 @@ library(data.table)
 scan_store <- TRUE
 inv_dir <- "extras/data-inventory"
 
-## curated fields ----------------------------------------------------------------
-curated <- fread(file.path(inv_dir, "data_sources_curated.csv"), encoding = "UTF-8")
+## hand-edited fields, read back from the inventory --------------------------------
+## (the object is still called `curated`; computed columns are dropped and rebuilt)
+hand_cols <- c(
+  "input_id", "input_kind", "category", "description", "source", "file_path",
+  "data_year", "year_basis", "paper_ref", "produced_by",
+  "update_candidate", "update_involves", "update_decision",
+  "used_override", "used_override_reason", "notes"
+)
+curated <- fread(
+  file.path(inv_dir, "data_inventory.csv"),
+  select = hand_cols,
+  colClasses = "character",
+  na.strings = "",
+  encoding = "UTF-8"
+)
 
 ## pipeline definition -------------------------------------------------------------
 manifest <- as.data.table(tar_manifest(fields = c("name", "command", "format")))
@@ -73,7 +85,7 @@ pipeline_inputs <- union(pipeline_inputs, "annual_direct_labor")
 missing_curated <- setdiff(pipeline_inputs, curated$input_id)
 if (length(missing_curated)) {
   warning(
-    "Inputs in _targets.R with no row in data_sources_curated.csv: ",
+    "Inputs in _targets.R with no row in data_inventory.csv (add one by hand): ",
     paste(missing_curated, collapse = ", ")
   )
 }
@@ -81,7 +93,7 @@ target_rows <- curated[input_kind %chin% c("file target", "in-command read"), in
 stale_curated <- setdiff(target_rows, manifest$name)
 if (length(stale_curated)) {
   warning(
-    "Rows in data_sources_curated.csv that are no longer targets: ",
+    "Rows in data_inventory.csv that are no longer targets: ",
     paste(stale_curated, collapse = ", ")
   )
 }
@@ -114,15 +126,15 @@ curated[, path_in_pipeline := fifelse(
   vapply(command, extract_paths, character(1))
 )]
 curated[input_kind == "parameter", parameter_value := command]
-## file_path comes from the curated file (so it is the same in both CSVs); for pipeline
-## inputs it should match the path(s) written in _targets.R
+## file_path is hand-edited; for pipeline inputs it should match the path(s) written
+## in _targets.R
 path_mismatch <- curated[
   !is.na(path_in_pipeline) & (is.na(file_path) | file_path != path_in_pipeline),
   input_id
 ]
 if (length(path_mismatch)) {
   warning(
-    "file_path in data_sources_curated.csv differs from _targets.R for: ",
+    "file_path in data_inventory.csv differs from _targets.R for: ",
     paste(path_mismatch, collapse = ", ")
   )
 }
@@ -197,7 +209,7 @@ curated <- cbind(curated, reach)
 
 ## used in the analysis?
 ##   computed from the graph: does the input reach a paper output (figures, SI
-##   figures, tables)? used_override in the curated file replaces this where the
+##   figures, tables)? The hand-edited used_override replaces this where the
 ##   code shows the dependency does not carry values into results (reason given
 ##   in used_override_reason).
 curated[, used_in_analysis_graph := fcase(
@@ -277,7 +289,7 @@ col_order <- c(
   "data_year", "year_basis", "observed_years_in_store", "paper_ref",
   "used_in_analysis", "update_candidate", "update_involves", "update_decision",
   "notes",
-  "used_in_analysis_graph", "used_override_reason",
+  "used_in_analysis_graph", "used_override", "used_override_reason",
   "produced_by", "parameter_value", "confidential", "in_public_folder",
   names(anchors),
   "n_paper_outputs_downstream", "n_intermediate_outputs_downstream", "n_extra_outputs_downstream"
@@ -291,5 +303,5 @@ inventory[, kind_rank := NULL]
 fwrite(inventory, file.path(inv_dir, "data_inventory.csv"))
 message(
   "Wrote ", nrow(inventory), " rows to ", file.path(inv_dir, "data_inventory.csv"),
-  if (length(missing_curated)) paste0(" (", length(missing_curated), " pipeline inputs missing from curated file)") else ""
+  if (length(missing_curated)) paste0(" (", length(missing_curated), " pipeline inputs have no row in data_inventory.csv)") else ""
 )
