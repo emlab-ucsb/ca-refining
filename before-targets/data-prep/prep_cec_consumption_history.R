@@ -1,9 +1,9 @@
-## Prep CEC historical transportation fuel consumption, 2015-2019 (ERL revision; not in targets)
+## Prep CEC historical transportation fuel consumption, 2003-2019 (ERL revision; not in targets)
 ## ------------------------------------------------------------------------------
 ## Historical demand to show before the CEC 2025 IEPR forecast (which starts in
-## 2025) in before-targets/exploratory/plot_cec_demand_comparison.R. The Nov 10 2026
-## project notes ask for history covering 2015-2025; this file covers 2015-2019 only
-## (some fuels end earlier, see below).
+## 2025) in before-targets/exploratory/plot_cec_demand_comparison.R (the
+## *_cec_hist_* line plots). The file covers 2003-2019, but coverage differs by
+## fuel (see below); nothing after 2019.
 ##
 ## Input (candidate data, read from revision-data/):
 ##   CEC/California Transportion Fuel Consumption - Summary 2020-06-01 GDS.xlsx
@@ -15,21 +15,26 @@
 ##     CEC 2025 IEPR forecast, so history and forecast are in the same GGE.
 ##
 ## Fuel categories follow the CEC 2025 IEPR forecast:
-##   Gasoline     finished gasoline + aviation gasoline (gallons; 2015-2019).
+##   Gasoline     finished gasoline + aviation gasoline (gallons; 2003-2019).
+##                Aviation gasoline has no 2003 value (it is ~0.1% of the total),
+##                so 2003 is finished gasoline only.
 ##                Finished gasoline includes ethanol; the plot script applies the
 ##                same x 0.9 CARBOB factor as for the forecast. E85 is not included
 ##                (it is dropped from the forecast plots).
-##   Diesel       two versions (gallons; 2015-2019):
-##                  incl. off-road: finished diesel
-##                  excl. off-road: finished diesel less dyed diesel
+##   Diesel       two versions (gallons):
+##                  incl. off-road: finished diesel (2003-2019)
+##                  excl. off-road: finished diesel less dyed diesel (2004-2019;
+##                  no dyed diesel value for 2003)
 ##                Finished diesel includes biodiesel and renewable diesel (the file
 ##                also has a "less biodiesel & R-diesel" column).
-##   Jet Fuel     commercial + military jet fuel (gallons; 2015-2016 only)
-##   Propane      LPG (gallons; 2015-2017)
-##   Natural Gas  total natural gas, CNG + LNG (therms; 2015-2017)
-##   Electric     LDVs + MD/HD & trolleys (MWh; 2015-2017). Rail & trolley transit
+##   Jet Fuel     commercial + military jet fuel (gallons; 2004-2016). The pipeline
+##                treats military jet after 2012 as calculated rather than reported
+##                (R/data-processing/cec_forecast.R:8); it is used as is here.
+##   Propane      LPG (gallons; 2003-2017)
+##   Natural Gas  total natural gas, CNG + LNG (therms; 2003-2017)
+##   Electric     LDVs + MD/HD & trolleys (MWh; 2003-2017). Rail & trolley transit
 ##                electricity is excluded (no matching CEC forecast vehicle type).
-##   Hydrogen     kilograms (2015-2017)
+##   Hydrogen     kilograms (2003-2017)
 ## No adjustments are applied here (no CARBOB factor, no gap filling).
 ##
 ## Output (revision-data/processed/):
@@ -76,12 +81,14 @@ stopifnot(all(mapply(grepl, cols$header_pattern, headers[cols$col])))
 hist <- dat[, cols$col, with = FALSE]
 setnames(hist, cols$name)
 hist <- hist[, lapply(.SD, as.numeric)]
-hist <- hist[year %in% 2015:2019]
-stopifnot(identical(hist$year, as.numeric(2015:2019)))
+hist <- hist[year %in% 2003:2019]
+stopifnot(identical(hist$year, as.numeric(2003:2019)))
+## coverage by column (first and last year with a value)
+print(melt(hist, id.vars = "year", variable.factor = FALSE)[!is.na(value), .(first = min(year), last = max(year), n = .N), by = variable])
 
 ## to fuel categories (native units) ------------------------------------------------
 long <- rbindlist(list(
-  hist[, .(year, fuel_type = "Gasoline", offroad = "both", consumption_native = finished_gasoline + aviation_gasoline)],
+  hist[, .(year, fuel_type = "Gasoline", offroad = "both", consumption_native = finished_gasoline + fcoalesce(aviation_gasoline, 0))],
   hist[, .(year, fuel_type = "Diesel", offroad = "incl", consumption_native = finished_diesel)],
   hist[, .(year, fuel_type = "Diesel", offroad = "excl", consumption_native = finished_diesel_less_dyed)],
   hist[, .(year, fuel_type = "Jet Fuel", offroad = "both", consumption_native = commercial_jet + military_jet)],
