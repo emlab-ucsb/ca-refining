@@ -16,10 +16,19 @@
 ##     Its "Jet Fuel" is intrastate + interstate jet (CEC 2017 mid case) + military
 ##     jet (R/data-processing/cec_forecast.R, R/figures/fig_combined_production.R).
 ##
+##   revision-data/processed/cec_consumption_history_tidy.csv
+##     made by before-targets/data-prep/prep_cec_consumption_history.R (CEC
+##     consumption summary, 2015-2019; used only in the *_hist_* figures)
+##
 ## Outputs (revision-data/figures/ and revision-data/processed/):
 ##   cec_vs_paper_demand_stacked_{incl,excl}_offroad.png  stacked area by fuel
+##   cec_vs_paper_demand_stacked_hist_{carry,blank}_{incl,excl}_offroad.png
+##     same, with CEC history (2015-2019) before the CEC forecast. Years without
+##     history are filled with each fuel's last observed value ("carry", shaded) or
+##     left empty ("blank").
 ##   cec_vs_paper_refined_fuels_{incl,excl}_offroad.png   lines: gasoline, diesel, jet
 ##   cec_vs_paper_demand_plot_data.csv                    data behind the plots
+##   cec_history_plot_data.csv                            history data behind the *_hist_* plots
 ##
 ## Run from the repo root:  Rscript before-targets/exploratory/plot_cec_demand_comparison.R
 
@@ -51,7 +60,8 @@ drop_fuels <- "E85"
 ## Off-road: Tracey asked for versions with and without CEC Off-Road vehicles.
 
 notes_common <- paste(
-  "CEC gasoline x 0.9 (retail gasoline to CARBOB), applied to all CEC gasoline incl. aviation gasoline (and off-road gasoline when off-road is included), per Nov 10 2026 notes; CEC E85 excluded.",
+  "CEC gasoline x 0.9 (retail gasoline to CARBOB), applied to all CEC gasoline incl. aviation gasoline (and off-road gasoline when",
+  "off-road is included), per Nov 10 2026 notes; CEC E85 excluded.",
   "CEC jet fuel: not yet known whether it includes interstate and military aviation. Paper jet fuel = intrastate + interstate + military.",
   "CEC has no separate renewable diesel, renewable gasoline or SAF categories. Paper values are Figure 2 A/B (ITS BAU and LC1 + CEC 2017 jet).",
   sep = "\n"
@@ -164,12 +174,96 @@ plot_lines <- function(o) {
     theme(legend.position = "bottom", plot.caption = element_text(hjust = 0))
 }
 
+## CEC history (2015-2019), for the *_hist_* stacked figures -------------------------------
+## Same treatment as the forecast: gasoline x carbob_factor, GGE / 42. Coverage differs
+## by fuel (gasoline and diesel 2015-2019, jet 2015-2016, other fuels 2015-2017), so
+## the gap to the 2025 forecast start is filled with each fuel's last observed value
+## ("carry") or left empty ("blank").
+hist_end <- 2024
+hist <- fread(file.path(rev_path, "processed", "cec_consumption_history_tidy.csv"))
+hist[fuel_type == "Gasoline", consumption_gge := consumption_gge * carbob_factor]
+hist[fuel_type == "Electric", fuel_type := "Electricity"]
+
+hist_version <- function(offroad_version) {
+  ## offroad_version: "incl" or "excl" (only diesel differs; other fuels are "both")
+  h <- hist[offroad %chin% c("both", offroad_version), .(year, fuel = fuel_type, consumption_bge = consumption_gge / 42)]
+  h[, filled := FALSE]
+  last_obs <- h[, .SD[which.max(year)], by = fuel]
+  fill <- last_obs[, .(year = (year + 1):hist_end, consumption_bge, filled = TRUE), by = fuel]
+  rbindlist(list(h, fill[year <= hist_end]), use.names = TRUE)
+}
+
+hist_plot_data <- rbindlist(lapply(c("incl", "excl"), function(v) {
+  h <- hist_version(v)
+  h <- h[, .(panel = grep("^CEC", panel_levels, value = TRUE)), by = .(year, fuel, consumption_bge, filled)]
+  h[, offroad := fifelse(v == "incl", "incl. CEC off-road", "excl. CEC off-road")]
+  h
+}), use.names = TRUE)
+fwrite(
+  hist_plot_data[, .(offroad, panel, year, fuel, filled, consumption_million_bge = consumption_bge / 1e6)],
+  file.path(rev_path, "processed", "cec_history_plot_data.csv")
+)
+
+notes_hist <- paste(
+  "CEC history: CEC 'California Transportation Fuel Consumption - Summary' (2020-06-01): gasoline (finished + aviation, also x 0.9) and diesel 2015-2019;",
+  "jet (commercial + military) 2015-2016; propane, natural gas, electricity (excl. rail transit) and hydrogen 2015-2017.",
+  "History diesel includes biodiesel and renewable diesel; excl. off-road history removes dyed diesel only. Paper panels unchanged (start 2020).",
+  sep = "\n"
+)
+
+plot_stacked_hist <- function(o, fill_mode) {
+  ## fill_mode: "carry" (last observed value, shaded) or "blank" (no gap filling)
+  d <- plot_data[offroad == o, .(panel, year, fuel = as.character(fuel), consumption_bge, period = "forecast")]
+  h <- hist_plot_data[offroad == o & (fill_mode == "carry" | !filled), .(panel, year, fuel, consumption_bge, period = "history")]
+  if (fill_mode == "carry") {
+    ## one continuous series per fuel so the areas join at 2024-2025
+    h[, period := "forecast"]
+  }
+  d <- rbindlist(list(d, h), use.names = TRUE)
+  d[, panel := factor(panel, levels = panel_levels)]
+  d[, fuel := factor(fuel, levels = fuel_levels)]
+  cec_panels <- factor(grep("^CEC", panel_levels, value = TRUE), levels = panel_levels)
+  fill_note <- if (fill_mode == "carry") {
+    "Missing years (to 2024) repeat each fuel's last observed value: jet from 2016, propane/natural gas/electricity/hydrogen from 2017,\ngasoline and diesel from 2019. Shaded: 2020-2024, when no fuel has CEC history."
+  } else {
+    "Years without CEC history are left blank."
+  }
+  p <- ggplot(d, aes(x = year, y = consumption_bge / 1e6, fill = fuel, group = interaction(fuel, period))) +
+    geom_area()
+  if (fill_mode == "carry") {
+    p <- p + geom_rect(
+      data = data.table(panel = cec_panels, xmin = 2019, xmax = 2025), inherit.aes = FALSE,
+      aes(xmin = xmin, xmax = xmax, ymin = -Inf, ymax = Inf), fill = "white", alpha = 0.45
+    )
+  }
+  p +
+    geom_vline(data = data.table(panel = cec_panels), aes(xintercept = 2025), linetype = "dashed", linewidth = 0.4) +
+    facet_wrap(~panel, ncol = 2) +
+    scale_x_continuous(breaks = seq(2015, 2045, 5), limits = c(2015, 2045), expand = c(0, 0)) +
+    scale_y_continuous(expand = c(0, 0), labels = scales::comma) +
+    scale_fill_manual(values = pal_demand, breaks = rev(fuel_levels), drop = TRUE) +
+    labs(
+      title = paste0("Transportation fuel demand with CEC history: paper vs CEC 2025 IEPR (", o, ")"),
+      subtitle = paste("CEC pairings per Nov 10 2026 notes: Base + AATE3 (row 2), AATE2 + AATE4 (row 3). Dashed line: CEC forecast start (2025).", fill_note, sep = "\n"),
+      x = NULL, y = "Fuel demand (million bge per year)", fill = NULL,
+      caption = paste(notes_common, notes_hist, sep = "\n")
+    ) +
+    theme_line +
+    theme(legend.position = "bottom", plot.caption = element_text(hjust = 0)) +
+    guides(fill = guide_legend(nrow = 3))
+}
+
 ## save ---------------------------------------------------------------------------------------
 for (o in unique(plot_data$offroad)) {
   suffix <- fifelse(o == "incl. CEC off-road", "incl_offroad", "excl_offroad")
   ggsave(file.path(fig_path, paste0("cec_vs_paper_demand_stacked_", suffix, ".png")),
     plot_stacked(o), width = 9, height = 10, dpi = 300, bg = "white"
   )
+  for (m in c("carry", "blank")) {
+    ggsave(file.path(fig_path, paste0("cec_vs_paper_demand_stacked_hist_", m, "_", suffix, ".png")),
+      plot_stacked_hist(o, m), width = 9, height = 10.5, dpi = 300, bg = "white"
+    )
+  }
   ggsave(file.path(fig_path, paste0("cec_vs_paper_refined_fuels_", suffix, ".png")),
     plot_lines(o), width = 12, height = 5, dpi = 300, bg = "white"
   )
