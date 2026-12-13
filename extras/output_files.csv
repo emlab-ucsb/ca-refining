@@ -216,3 +216,9 @@ state_levels_pmil_fig_inputs.csv,tables/other,NO
 step_8_output_for_review.csv,tables/labor,NO
 targets_snapshot_full.R,,NO
 targets_snapshot_summary.md,,NO
+cec_movements_annual.csv,results/figures/extra/imports-exports,NO
+cec_movements_annual.png,results/figures/extra/imports-exports,NO
+cec_movements_annual.pdf,results/figures/extra/imports-exports,NO
+cdtfa_annual.csv,results/figures/extra/cdtfa,NO
+cdtfa_annual.png,results/figures/extra/cdtfa,NO
+cdtfa_annual.pdf,results/figures/extra/cdtfa,NO

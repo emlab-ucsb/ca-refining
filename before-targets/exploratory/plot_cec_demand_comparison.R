@@ -9,9 +9,10 @@
 ## Inputs:
 ##   revision-data/processed/cec_2025_iepr_fuel_demand_tidy.csv
 ##     made by before-targets/data-prep/prep_cec_demand_2025.R (GGE, 2025-2045)
-##   revision-data/processed/cdtfa_history_tidy.csv
-##     made by before-targets/data-prep/prep_cdtfa_history.R (CDTFA taxable gasoline
-##     and diesel, 2017-2025, GGE; used only in the *_cdtfa_hist_* line plots)
+##   targets store: cdtfa_annual (CDTFA taxable gasoline and diesel, 2017-2025,
+##     gallons; R/data-processing/cdtfa_fuel_sales.R), converted to GGE here with
+##     revision-data/processed/cec_gge_conversion_factors.csv (used only in the
+##     *_cdtfa_hist_* line plots). Build cdtfa_annual before running this script.
 ##   revision-data/processed/cec_consumption_history_tidy.csv
 ##     made by before-targets/data-prep/prep_cec_consumption_history.R (CEC
 ##     consumption summary, 2003-2019, GGE; used only in the *_cec_hist_* line plots)
@@ -122,7 +123,13 @@ paper <- paper[, .(
 )]
 
 ## CDTFA history (gasoline and diesel only) ----------------------------------------------
-cdtfa <- fread(file.path(rev_path, "processed", "cdtfa_history_tidy.csv"))
+## from the targets store (cdtfa_annual, gallons; R/data-processing/cdtfa_fuel_sales.R),
+## converted to GGE with the CEC factors written by prep_cec_demand_2025.R
+gge_factors <- fread(file.path(rev_path, "processed", "cec_gge_conversion_factors.csv"))
+cdtfa <- targets::tar_read(cdtfa_annual)
+cdtfa[, fuel_type := stringr::str_to_title(fuel)]
+cdtfa <- merge(cdtfa, gge_factors[, .(fuel_type, gge_per_unit)], by = "fuel_type")
+cdtfa[, consumption_gge := gallons * gge_per_unit]
 cdtfa[fuel_type == "Gasoline", consumption_gge := consumption_gge * carbob_factor]
 cdtfa <- cdtfa[, .(
   scenario = "CDTFA", year, fuel = fuel_type, consumption_bge = consumption_gge / 42,

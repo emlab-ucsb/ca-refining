@@ -274,6 +274,32 @@ list(
     ),
     format = "file"
   ),
+  # ERL revision: CEC refined product imports/exports 2007-2025 (runs alongside
+  # file_raw_fpm for now) and CDTFA taxable gasoline and diesel sales
+  tar_target(
+    name = file_raw_cec_movements_2026,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/2026.11.11 Public_Consolidated_Imports_Exports.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cdtfa_gasoline,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cdtfa/MVF-10-Year-Report.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cdtfa_diesel,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cdtfa/Diesel-10-Year-Report.xlsx"
+    ),
+    format = "file"
+  ),
   tar_target(
     name = file_refcap,
     command = file.path(
@@ -630,6 +656,18 @@ list(
       start_row_input = 3
     )
   ),
+  tar_target(
+    name = raw_cec_movements_2026,
+    command = read_cec_movements_2026(file_raw_cec_movements_2026)
+  ),
+  tar_target(
+    name = raw_cdtfa_gasoline,
+    command = read_cdtfa_annual(file_raw_cdtfa_gasoline, fuel = "gasoline")
+  ),
+  tar_target(
+    name = raw_cdtfa_diesel,
+    command = read_cdtfa_annual(file_raw_cdtfa_diesel, fuel = "diesel")
+  ),
   tar_target(name = dt_refcap, command = read_refcap_data(file_refcap)),
   tar_target(
     name = dt_rediesel,
@@ -874,6 +912,14 @@ list(
       raw_fpm_diesel,
       raw_fpm_jet
     )
+  ),
+  tar_target(
+    name = cec_movements_annual,
+    command = get_annual_cec_movements(raw_cec_movements_2026)
+  ),
+  tar_target(
+    name = cdtfa_annual,
+    command = get_cdtfa_annual(raw_cdtfa_gasoline, raw_cdtfa_diesel)
   ),
   tar_target(name = ces_county, command = get_ces_county(raw_ces)),
   tar_target(
@@ -3452,6 +3498,74 @@ list(
       file_type = "figure",
       figure_number = "extra",
       extra_subfolder = "labor-figures"
+    ),
+    format = "file"
+  ),
+
+  # ---- ERL revision: CEC imports/exports and CDTFA sales (extra outputs) ----
+  tar_target(
+    name = save_cec_movements_annual,
+    command = simple_fwrite_repo(
+      cec_movements_annual,
+      folder_path = NULL,
+      filename = "cec_movements_annual.csv",
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_annual,
+    command = plot_annual_cec_movements(cec_movements_annual)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_annual,
+    command = simple_ggsave_repo(
+      fig_cec_movements_annual,
+      NULL,
+      "cec_movements_annual",
+      width = 9,
+      height = 11,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_cdtfa_annual,
+    command = simple_fwrite_repo(
+      cdtfa_annual,
+      folder_path = NULL,
+      filename = "cdtfa_annual.csv",
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cdtfa"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cdtfa_annual,
+    command = plot_cdtfa_annual(cdtfa_annual)
+  ),
+  tar_target(
+    name = save_fig_cdtfa_annual,
+    command = simple_ggsave_repo(
+      fig_cdtfa_annual,
+      NULL,
+      "cdtfa_annual",
+      width = 8,
+      height = 4,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cdtfa"
     ),
     format = "file"
   )

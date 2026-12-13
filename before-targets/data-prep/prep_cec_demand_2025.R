@@ -28,8 +28,9 @@
 ##   x year, with consumption in GGE and in native units. No adjustments are applied
 ##   here (no CARBOB factor, nothing dropped); the plot script applies those.
 ##   cec_gge_conversion_factors.csv: fuel_type, gge_per_unit (full precision),
-##   native_unit. Read by prep_cec_consumption_history.R and prep_cdtfa_history.R,
-##   so run this script first.
+##   native_unit. Read by prep_cec_consumption_history.R and by
+##   before-targets/exploratory/plot_cec_demand_comparison.R (to convert CDTFA
+##   gallons to GGE), so run this script first.
 ##
 ## Run from the repo root:  Rscript before-targets/data-prep/prep_cec_demand_2025.R
 
