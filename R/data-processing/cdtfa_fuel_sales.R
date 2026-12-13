@@ -1,4 +1,4 @@
-# CDTFA taxable gasoline and diesel gallons, 2017-2025 (ERL revision)
+# CDTFA taxable gasoline and diesel gallons, 2017-2025
 # ------------------------------------------------------------------------------
 # Historical in-state sales used to check the CEC 2025 IEPR demand projections
 # and the production + imports - exports balance.
@@ -12,13 +12,13 @@
 #
 # Notes on what the series cover:
 #   - Gasoline is finished gasoline (includes ethanol) and aviation gasoline.
+#     Not adjusted to CARBOB: apply the same x 0.9 factor used for the demand
+#     projections wherever CDTFA gasoline is compared with refinery supply.
 #   - Taxable diesel excludes dyed diesel: CDTFA describes dyed diesel as diesel
 #     "considered destined for nontaxable, off-highway uses", and its sales are
 #     exempt from the diesel excise tax
 #     (https://cdtfa.ca.gov/taxes-and-fees/fuel-tax-and-fee-guides/diesel-fuel-and-motor-vehicle-fuel-tax/industry-topics.htm).
 #     That is not the same as excluding all off-road diesel.
-#   - CDTFA taxable jet fuel is not read: it is far below total jet fuel use, so
-#     it does not measure jet fuel demand.
 # Values are in gallons; no conversion to GGE here.
 
 # read: calendar-year totals from one CDTFA 10-year report ------------------------

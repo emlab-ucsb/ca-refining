@@ -922,6 +922,10 @@ list(
     command = get_annual_cec_movements(dt_fpm_2026)
   ),
   tar_target(
+    name = cec_movements_state,
+    command = get_state_cec_movements(cec_movements_annual)
+  ),
+  tar_target(
     name = cdtfa_annual,
     command = get_cdtfa_annual(raw_cdtfa_gasoline, raw_cdtfa_diesel)
   ),
@@ -3506,17 +3510,15 @@ list(
     format = "file"
   ),
 
-  # ---- ERL revision: CEC imports/exports and CDTFA sales (extra outputs) ----
+  # ---- Revision: CEC imports/exports and CDTFA sales (extra outputs) ----
+  # processed table: saved to the data folder with the other processed
+  # stocks-flows data (not to outputs/)
   tar_target(
     name = save_cec_movements_annual,
     command = simple_fwrite_repo(
       cec_movements_annual,
-      folder_path = NULL,
-      filename = "cec_movements_annual.csv",
-      save_path = save_path,
-      file_type = "figure",
-      figure_number = "extra",
-      extra_subfolder = "imports-exports"
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_annual.csv"
     ),
     format = "file"
   ),
@@ -3531,7 +3533,7 @@ list(
       NULL,
       "cec_movements_annual",
       width = 9,
-      height = 11,
+      height = 8,
       dpi = 300,
       save_path = save_path,
       file_type = "figure",
@@ -3541,15 +3543,42 @@ list(
     format = "file"
   ),
   tar_target(
-    name = save_cdtfa_annual,
+    name = save_cec_movements_state,
     command = simple_fwrite_repo(
-      cdtfa_annual,
-      folder_path = NULL,
-      filename = "cdtfa_annual.csv",
+      cec_movements_state,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_state.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_state,
+    command = plot_state_cec_movements(cec_movements_state)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_state,
+    command = simple_ggsave_repo(
+      fig_cec_movements_state,
+      NULL,
+      "cec_movements_state",
+      width = 9,
+      height = 8,
+      dpi = 300,
       save_path = save_path,
       file_type = "figure",
       figure_number = "extra",
-      extra_subfolder = "cdtfa"
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  # processed table: saved to the data folder with the other processed
+  # stocks-flows data (not to outputs/)
+  tar_target(
+    name = save_cdtfa_annual,
+    command = simple_fwrite_repo(
+      cdtfa_annual,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cdtfa_annual.csv"
     ),
     format = "file"
   ),
