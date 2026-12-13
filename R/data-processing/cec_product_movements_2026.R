@@ -3,28 +3,38 @@
 # Input: CEC "2026.11.11 Public_Consolidated_Imports_Exports.xlsx". Monthly
 # volumes (thousand barrels) by cluster (NC = north, SC = south) and movement
 # type, Jan 2007 - Dec 2025. Exports are negative numbers in the file.
-# Replaces (later) R/data-processing/finished_products_movements.R, which reads
-# the older Finished_Products_Movements.xlsx (2007-2019); both run side by side
-# for now.
+# Updates R/data-processing/finished_products_movements.R, which reads the older
+# Finished_Products_Movements.xlsx (2007-2019); both run side by side for now.
+# get_finished_products_movements_2026() returns a table in the same format as
+# that script's output (dt_fpm), so it can replace it later.
 #
-# Sheets used (fuel labels used in the outputs):
-#   Gasoline Data     "Gasoline & Blendstocks"           -> gasoline
-#   Diesel Data       "Diesel, Biodiesel, Renewable Diesel" -> diesel_total
-#   Diesel Breakdown  "Diesel" / "Renewable Diesel" / "Bio-Diesel"
-#                                                         -> diesel / renewable_diesel / biodiesel
-#   Jet Fuel Data     "Jet Fuel"                          -> jet
+# Sheets used and fuel labels (fuel = "gasoline", "diesel", "jet" as in dt_fpm;
+# the diesel breakdown is extra):
+#   Gasoline Data     "Gasoline & Blendstocks"              -> gasoline
+#   Diesel Data       "Diesel, Biodiesel, Renewable Diesel" -> diesel
+#   Diesel Breakdown  "Diesel"                              -> diesel_excl_rd_biodiesel
+#                     "Renewable Diesel"                    -> renewable_diesel
+#                     "Bio-Diesel"                          -> biodiesel
+#   Jet Fuel Data     "Jet Fuel"                            -> jet
 # The "Gasoline Breakdown" sheet (gasoline vs blendstocks) is not used.
+#
+# Differences from the older file (and so from dt_fpm):
+#   - Marine, pipeline (and for diesel, rail) movements are combined in each row,
+#     so source is "marine_and_pipeline" or "marine_pipeline_and_rail". The older
+#     file listed marine rows and pipeline exports (code PE) separately; pipeline
+#     exports are now inside interstate exports (DE).
+#   - The new file repeats the transfers as negative "Inverse ..." rows; these are
+#     dropped (after checking they are exact negatives), as dt_fpm has no such rows.
+#   - Over 2007-2019, gasoline and jet imports match dt_fpm and exports match
+#     within 2.6%; diesel differs more (revised data).
 
-# movement codes in the file -> flow kept in the outputs. Foreign and interstate
-# movements are combined: imports into California and exports out of California.
-# North-south transfers stay within California and are dropped.
+# movement codes in the file -> movement_type labels used in dt_fpm
 cec_movement_codes <- data.table::data.table(
   code = c("FI", "DI", "FE", "DE", "NS", "SN"),
-  movement = c(
-    "foreign import", "interstate import", "foreign export", "interstate export",
-    "north to south", "south to north"
-  ),
-  flow = c("import", "import", "export", "export", "transfer", "transfer")
+  movement_type = c(
+    "foreign_import", "domestic_import", "foreign_export", "domestic_export",
+    "north_to_south", "south_to_north"
+  )
 )
 
 # fuel label for each product block (sheet + product name in the file)
@@ -34,13 +44,13 @@ cec_movement_products <- data.table::data.table(
     "Gasoline & Blendstocks", "Diesel, Biodiesel, Renewable Diesel",
     "Diesel", "Renewable Diesel", "Bio-Diesel", "Jet Fuel"
   ),
-  fuel = c("gasoline", "diesel_total", "diesel", "renewable_diesel", "biodiesel", "jet")
+  fuel = c("gasoline", "diesel", "diesel_excl_rd_biodiesel", "renewable_diesel", "biodiesel", "jet")
 )
 
-# read: one sheet -> monthly long table ----------------------------------------
+# read: one sheet -> long table ----------------------------------------------------
 # Each sheet has one or more blocks: a "Product: ..." row, a "Source: ..." row
-# whose columns 3+ hold the month (Excel date numbers or "Mon-YY" text), then
-# one row per cluster x movement (label in column 1, code in column 2).
+# whose columns 3+ hold the month (Excel date numbers or "Mon-YY" text), then one
+# row per movement (label in column 1, code in column 2).
 read_cec_movements_sheet <- function(file, sheet) {
   x <- data.table::as.data.table(
     readxl::read_excel(file, sheet = sheet, col_names = FALSE, col_types = "text", .name_repair = "minimal")
@@ -53,7 +63,6 @@ read_cec_movements_sheet <- function(file, sheet) {
 
   data.table::rbindlist(lapply(seq_along(product_rows), function(b) {
     p <- product_rows[b]
-    product <- trimws(sub("^Product:", "", x$c1[p]))
 
     # month header on the "Source:" row: Excel date numbers or "Mon-YY" text
     hdr <- unlist(x[p + 1, -(1:2)])
@@ -64,7 +73,7 @@ read_cec_movements_sheet <- function(file, sheet) {
     )
     stopifnot(!anyNA(month))
 
-    # data rows of this block (rows with a movement code)
+    # data rows of this block (rows with a movement code), wide -> long
     rows <- x[(p + 2):block_end[b]][!is.na(c2)]
     long <- data.table::melt(
       rows,
@@ -76,8 +85,9 @@ read_cec_movements_sheet <- function(file, sheet) {
     long[, month := month[match(col, names(x)[-(1:2)])]]
     long[, .(
       sheet = sheet,
-      product = product,
-      label = c1,
+      product = trimws(sub("^Product:", "", x$c1[p])),
+      source_text = trimws(sub("^Source:", "", x$c1[p + 1])),
+      movement = c1,
       code = c2,
       month,
       thous_bbl = as.numeric(thous_bbl)
@@ -85,68 +95,99 @@ read_cec_movements_sheet <- function(file, sheet) {
   }))
 }
 
-# read the sheets used -> monthly long table (input to the annual target)
+# read the sheets used (input to get_finished_products_movements_2026)
 read_cec_movements_2026 <- function(file) {
-  dt <- data.table::rbindlist(lapply(
+  data.table::rbindlist(lapply(
     unique(cec_movement_products$sheet),
     function(s) read_cec_movements_sheet(file, s)
   ))
+}
+
+# process: monthly table in the dt_fpm format --------------------------------------
+# Columns as in dt_fpm: movement, code, source, movement_type, location, date,
+# thous_bbl, fuel. thous_bbl keeps the file's signs (exports negative).
+get_finished_products_movements_2026 <- function(raw_cec_movements_2026) {
+  dt <- data.table::copy(raw_cec_movements_2026)
 
   # keep the product blocks used and label fuels
   dt <- merge(dt, cec_movement_products, by = c("sheet", "product"))
   stopifnot(identical(sort(unique(dt$fuel)), sort(cec_movement_products$fuel)))
 
-  # every movement code must be in the lookup table
+  # drop the "Inverse ..." transfer rows after checking they mirror the transfers
+  inv <- dt[grepl("^Inverse ", movement)]
+  inv[, movement := sub("^Inverse ", "", movement)]
+  chk <- merge(
+    dt[!grepl("^Inverse ", movement) & code %chin% c("NS", "SN")],
+    inv[, .(fuel, movement, code, month, inv_bbl = thous_bbl)],
+    by = c("fuel", "movement", "code", "month")
+  )
+  stopifnot(nrow(chk) == nrow(inv), chk[, all(abs(thous_bbl + inv_bbl) < 1e-9)])
+  dt <- dt[!grepl("^Inverse ", movement)]
+
+  # movement type from the code (every code must be in the lookup table)
   stopifnot(all(dt$code %chin% cec_movement_codes$code))
   dt <- merge(dt, cec_movement_codes, by = "code")
 
-  # cluster from the row label (NC / SC); transfers have no single cluster
-  dt[, cluster := dplyr::case_when(
-    grepl("^NC ", label) ~ "north",
-    grepl("^SC ", label) ~ "south",
+  # source: marine and pipeline (and rail for diesel), from the "Source:" row
+  dt[, source := dplyr::case_when(
+    source_text == "Marine and Pipeline" ~ "marine_and_pipeline",
+    source_text == "Marine, Pipeline, Rail" ~ "marine_pipeline_and_rail",
     TRUE ~ NA_character_
   )]
-  stopifnot(dt[flow != "transfer", !anyNA(cluster)])
+  stopifnot(!anyNA(dt$source))
 
-  dt[, .(fuel, cluster, code, movement, flow, month, thous_bbl)]
+  # location from the row label (NC / SC); transfers are "both", as in dt_fpm
+  dt[, location := dplyr::case_when(
+    grepl("^NC ", movement) ~ "north",
+    grepl("^SC ", movement) ~ "south",
+    code %chin% c("NS", "SN") ~ "both",
+    TRUE ~ NA_character_
+  )]
+  stopifnot(!anyNA(dt$location))
+
+  # date as a "YYYY-MM-DD" factor, as in dt_fpm
+  dt[, date := factor(format(month, "%Y-%m-%d"), levels = format(sort(unique(month)), "%Y-%m-%d"))]
+
+  dt <- dt[, .(movement, code, source, movement_type, location, date, thous_bbl, fuel)]
+  data.table::setorder(dt, fuel, date, location, code)
+  dt[]
 }
 
 # process: annual imports and exports by cluster and fuel ------------------------
-# Drops north-south transfers, sums months to calendar years, and reports exports
-# as positive volumes (the file stores them as negative numbers).
-get_annual_cec_movements <- function(raw_cec_movements) {
-  dt <- data.table::copy(raw_cec_movements)
+# Imports = foreign + domestic imports; exports = foreign + domestic exports
+# (reported as positive volumes). North-south transfers are dropped.
+get_annual_cec_movements <- function(dt_fpm_2026) {
+  dt <- data.table::copy(dt_fpm_2026)
+  dt <- dt[!code %chin% c("NS", "SN")]
+  dt[, flow := dplyr::if_else(code %chin% c("FI", "DI"), "import", "export")]
+  dt[, year := as.integer(substr(as.character(date), 1, 4))]
 
-  # drop movements within California
-  dt <- dt[flow != "transfer"]
+  # complete calendar years only
+  n_months <- dt[, .(n = data.table::uniqueN(date)), by = year]
+  stopifnot(n_months[, all(n == 12)])
 
-  # complete calendar years only (every month present for every row)
-  dt[, year := as.integer(format(month, "%Y"))]
-
-  # diesel_total ("Diesel Data" sheet) should match diesel + renewable diesel +
-  # biodiesel ("Diesel Breakdown" sheet). In the 2026.11.11 file a few months
-  # differ (23 of 2,280 month x cluster x code rows, by up to 30 thousand
-  # barrels, some offsetting between clusters); annual statewide totals agree
-  # within 0.14%. Diesel_total is kept as given in the file. Stop if annual
+  # diesel ("Diesel Data" sheet) should match diesel_excl_rd_biodiesel +
+  # renewable_diesel + biodiesel ("Diesel Breakdown" sheet). In the 2026.11.11
+  # file a few months differ (23 of 2,280 month x cluster x code rows, by up to
+  # 30 thousand barrels, some offsetting between clusters); annual statewide
+  # totals agree within 0.14%. Diesel is kept as given in the file. Stop if annual
   # statewide totals differ by more than 0.5%.
   chk <- data.table::dcast(
     dt[fuel %like% "diesel", .(v = sum(thous_bbl, na.rm = TRUE)), by = .(fuel, flow, year)],
     flow + year ~ fuel,
     value.var = "v"
   )
-  chk[, pct_diff := 100 * abs(diesel_total / (diesel + renewable_diesel + biodiesel) - 1)]
+  chk[, pct_diff := 100 * abs(diesel / (diesel_excl_rd_biodiesel + renewable_diesel + biodiesel) - 1)]
   stopifnot(chk[, all(pct_diff < 0.5)])
   message(
     "CEC movements: diesel total vs breakdown, max annual statewide difference ",
     round(max(chk$pct_diff), 2), "%"
   )
-  n_months <- dt[, .(n = data.table::uniqueN(month)), by = year]
-  stopifnot(n_months[, all(n == 12)])
 
-  # annual totals; exports flipped to positive volumes
+  # annual totals in barrels; exports flipped to positive volumes
   annual <- dt[,
     .(volume_bbl = sum(thous_bbl, na.rm = TRUE) * 1e3),
-    by = .(year, fuel, cluster, flow)
+    by = .(year, fuel, cluster = location, flow)
   ]
   annual[flow == "export", volume_bbl := -volume_bbl]
 
@@ -159,8 +200,8 @@ plot_annual_cec_movements <- function(cec_movements_annual) {
   d <- data.table::copy(cec_movements_annual)
   fuel_labels <- c(
     gasoline = "Gasoline &\nblendstocks",
-    diesel_total = "Diesel total",
-    diesel = "Diesel",
+    diesel = "Diesel total",
+    diesel_excl_rd_biodiesel = "Diesel excl.\nRD & biodiesel",
     renewable_diesel = "Renewable\ndiesel",
     biodiesel = "Biodiesel",
     jet = "Jet fuel"
@@ -177,7 +218,7 @@ plot_annual_cec_movements <- function(cec_movements_annual) {
     ggplot2::scale_fill_manual(values = c("North" = "#366BA1", "South" = "#D3756B")) +
     ggplot2::labs(
       title = "California refined product imports and exports (CEC)",
-      subtitle = "Foreign + interstate movements; north-south transfers excluded. Diesel total = diesel + renewable diesel + biodiesel.",
+      subtitle = "Foreign + interstate movements; north-south transfers excluded. Diesel total = diesel + renewable diesel (RD) + biodiesel.",
       x = NULL,
       y = "Million barrels per year",
       fill = "Cluster",

@@ -914,8 +914,12 @@ list(
     )
   ),
   tar_target(
+    name = dt_fpm_2026,
+    command = get_finished_products_movements_2026(raw_cec_movements_2026)
+  ),
+  tar_target(
     name = cec_movements_annual,
-    command = get_annual_cec_movements(raw_cec_movements_2026)
+    command = get_annual_cec_movements(dt_fpm_2026)
   ),
   tar_target(
     name = cdtfa_annual,
