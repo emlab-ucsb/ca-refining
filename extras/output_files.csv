@@ -243,3 +243,6 @@ demographic_npv_pc_fig_2020ppx_si.png,results/figures/figures-si,NO
 demographic_npv_pc_fig_2020ppx_si.pdf,results/figures/figures-si,NO
 state_disaggregated_npv_fig_inputs_si.csv,results/figures/figures-si,NO
 state_disaggregated_npv_pc_fig_inputs_si.csv,results/figures/figures-si,NO
+
+fuel_balance.png,results/figures/extra/fuel-balance,NO
+fuel_balance.pdf,results/figures/extra/fuel-balance,NO

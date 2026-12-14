@@ -3931,6 +3931,42 @@ list(
     format = "file"
   ),
 
+  # fuel balance check: production + imports - exports vs CDTFA sales
+  # (R/data-processing/fuel_balance.R; always the newest Fuel Watch and movements data)
+  tar_target(
+    name = fuel_balance,
+    command = get_fuel_balance(dt_fw_2026, cec_movements_state, cdtfa_annual, carbob_factor)
+  ),
+  tar_target(
+    name = save_fuel_balance,
+    command = simple_fwrite_repo(
+      fuel_balance,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "fuel_balance_annual.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_fuel_balance,
+    command = plot_fuel_balance(fuel_balance, carbob_factor)
+  ),
+  tar_target(
+    name = save_fig_fuel_balance,
+    command = simple_ggsave_repo(
+      fig_fuel_balance,
+      NULL,
+      "fuel_balance",
+      width = 11,
+      height = 6,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-balance"
+    ),
+    format = "file"
+  ),
+
   # ---- SI figures for the other demand scenarios (targets_si_figures.R) ----
   si_figure_targets
 )
