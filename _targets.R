@@ -81,6 +81,11 @@ list(
   ## 2020 = main results (Methods 2.6); 2019 = robustness check (SI Figs 12-13)
   tar_target(name = lodes_year, command = 2020), ## UPDATE WITH (2020 or 2019)
 
+  ## Refined product movements (imports/exports) data used for net exports
+  ## "2019" = Finished_Products_Movements.xlsx, 2007-2019 (submitted results)
+  ## "2026" = CEC 2026.11.11 Public_Consolidated_Imports_Exports, 2007-2025
+  tar_target(name = movements_data, command = "2019"), ## UPDATE WITH ("2019" or "2026")
+
   # list save paths (UPDATE VERSION AS NEEDED)
   tar_target(name = version, command = "test-no-conf-data"),
   tar_target(
@@ -88,7 +93,9 @@ list(
     command = paste0(
       "cuf=", ref_threshold, "_beta-scenario=", beta_scenario,
       ## 2019 LODES runs get a suffix so they never overwrite main results
-      if (lodes_year == 2019) "_lodes=2019" else ""
+      if (lodes_year == 2019) "_lodes=2019" else "",
+      ## runs with the 2026 CEC movements data get a suffix too
+      if (movements_data == "2026") "_movements=2026" else ""
     )
   ),
 
@@ -1081,7 +1088,19 @@ list(
   ),
   tar_target(
     name = refined_movements_annual,
-    command = calculate_annual_movements(dt_fpm)
+    command = {
+      if (!movements_data %in% c("2019", "2026")) {
+        stop("movements_data must be \"2019\" or \"2026\", not ", movements_data)
+      }
+      ## dt_fpm_2026 also has the diesel breakdown; keep the three fuels used here
+      calculate_annual_movements(
+        if (movements_data == "2026") {
+          dt_fpm_2026[fuel %in% c("gasoline", "diesel", "jet")]
+        } else {
+          dt_fpm
+        }
+      )
+    }
   ),
   tar_target(
     name = ave_refined_exports,
