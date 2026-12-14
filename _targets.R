@@ -86,6 +86,27 @@ list(
   ## "2026" = CEC 2026.11.11 Public_Consolidated_Imports_Exports, 2007-2025
   tar_target(name = movements_data, command = "2019"), ## UPDATE WITH ("2019" or "2026")
 
+  ## Weekly Fuel Watch data (refinery crude input and product production by cluster)
+  ## "2020" = fuel_watch_data.csv, 2014-01 to 2020-04 (submitted results)
+  ## "2026" = CEC Weekly Fuels Watch download (WFW_Data_Web_ADA.xlsx), 2014-01 to
+  ##          2026-02 (R/data-processing/fuel_watch_2026.R)
+  tar_target(name = fuel_watch_data, command = "2020"), ## UPDATE WITH ("2020" or "2026")
+
+  ## Historical averaging years (the paper's 2015-2019 averages; submitted results
+  ## use 2015:2019 everywhere). Set historic_years to change them all together;
+  ## override one of the four below only to make it differ.
+  tar_target(name = historic_years, command = 2015:2019),
+  ## Fuel Watch: historic production and refinery utilization (ave_crude_refined,
+  ## ave_crude_refined_bge, ave_region_cdu) and North/South cluster shares
+  ## (region_fuel_ratio). Each year needs a complete year of weekly data
+  ## (old file: 2014-2019; new file: 2014-2025)
+  tar_target(name = historic_production_years, command = historic_years),
+  tar_target(name = cluster_share_years, command = historic_years),
+  ## refined product movements: average net exports (ave_refined_exports)
+  tar_target(name = export_years, command = historic_years),
+  ## renewable diesel: average Kern Oil renewable diesel (ave_kern_rediesel)
+  tar_target(name = kern_rediesel_years, command = historic_years),
+
   ## Demand projections
   ## "its" = ITS (Brown et al. 2021) BAU and LC1 + CEC 2017 jet (submitted results)
   ## "cec" = CEC 2025 IEPR forecast, scenarios Base, AATE2, AATE3, AATE4
@@ -110,7 +131,24 @@ list(
       ## runs with the 2026 CEC movements data get a suffix too
       if (movements_data == "2026") "_movements=2026" else "",
       ## and runs with the CEC 2025 IEPR demand projections
-      if (demand_projections == "cec") "_demand=cec" else ""
+      if (demand_projections == "cec") "_demand=cec" else "",
+      ## and runs with the 2026 Fuel Watch data or other averaging years
+      if (fuel_watch_data == "2026") "_fuelwatch=2026" else "",
+      if (!setequal(historic_years, 2015:2019)) {
+        paste0("_years=", avg_years_label(historic_years))
+      } else "",
+      if (!setequal(historic_production_years, historic_years)) {
+        paste0("_prodyears=", avg_years_label(historic_production_years))
+      } else "",
+      if (!setequal(cluster_share_years, historic_years)) {
+        paste0("_shareyears=", avg_years_label(cluster_share_years))
+      } else "",
+      if (!setequal(export_years, historic_years)) {
+        paste0("_expyears=", avg_years_label(export_years))
+      } else "",
+      if (!setequal(kern_rediesel_years, historic_years)) {
+        paste0("_kernyears=", avg_years_label(kern_rediesel_years))
+      } else ""
     )
   ),
 
@@ -1081,6 +1119,14 @@ list(
     format = "file"
   ),
   tar_target(
+    name = file_raw_fw_2026,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/fuel-watch/raw/WFW_Data_Web_ADA.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
     name = file_processed_ces3,
     command = file.path(
       main_path,
@@ -1115,7 +1161,18 @@ list(
   # read in processed data files
   # tar_target(name = dt_its, command = simple_fread(file_its)),
   # tar_target(name = dt_jet, command = simple_fread(file_jet)),
-  tar_target(name = dt_fw, command = simple_fread(file_fw)),
+  tar_target(name = dt_fw_2020, command = simple_fread(file_fw)),
+  tar_target(name = raw_fw_2026, command = read_fuel_watch_2026(file_raw_fw_2026)),
+  tar_target(name = dt_fw_2026, command = get_fuel_watch_2026(raw_fw_2026)),
+  tar_target(
+    name = dt_fw,
+    command = {
+      if (!fuel_watch_data %in% c("2020", "2026")) {
+        stop("fuel_watch_data must be \"2020\" or \"2026\", not ", fuel_watch_data)
+      }
+      if (fuel_watch_data == "2026") dt_fw_2026 else dt_fw_2020
+    }
+  ),
   tar_target(name = dt_ghgfac, command = emfac_ref),
   tar_target(name = dt_ces, command = read_census_data(file_processed_ces3)),
   tar_target(name = dt_site_2019, command = simple_fread(file_site_2019)),
@@ -1144,6 +1201,10 @@ list(
     command = calculate_annual_refined_crude(crude_refined_week)
   ),
   tar_target(
+    name = fw_complete_years,
+    command = get_fw_complete_years(crude_refined_week)
+  ),
+  tar_target(
     name = crude_refined_tot,
     command = calculate_total_refined_crude(
       crude_refined_week,
@@ -1160,7 +1221,9 @@ list(
       ei_crude,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      years = historic_production_years,
+      complete_years = fw_complete_years
     )
   ),
   tar_target(
@@ -1173,7 +1236,11 @@ list(
   ),
   tar_target(
     name = region_fuel_ratio,
-    command = calculate_region_fuel_ratio(crude_refined_annual)
+    command = calculate_region_fuel_ratio(
+      crude_refined_annual,
+      years = cluster_share_years,
+      complete_years = fw_complete_years
+    )
   ),
   tar_target(
     name = refined_movements_annual,
@@ -1198,7 +1265,8 @@ list(
       region_fuel_ratio,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      years = export_years
     )
   ),
   tar_target(
@@ -1218,7 +1286,8 @@ list(
       dt_rediesel,
       ei_gasoline,
       ei_diesel,
-      kern_perc
+      kern_perc,
+      years = kern_rediesel_years
     )
   ),
   tar_target(

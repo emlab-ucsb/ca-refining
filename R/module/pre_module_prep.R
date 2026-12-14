@@ -97,10 +97,41 @@ calculate_total_refined_crude <- function(crude_refined_week, ei_crude, ei_gasol
 }
 
 
-# calculate: 5 year average of crude input and refined product production -------
+# years with a complete year of weekly Fuel Watch data in every region ----------
+# (crude_refined_annual sums weeks, so a partial year, e.g. 2020 in the old file
+# or 2026 in the new one, would look like a low-production year)
+get_fw_complete_years <- function(crude_refined_week) {
+  n_weeks <- crude_refined_week[, .(n_weeks = uniqueN(date)), by = .(region, year)]
+  complete <- n_weeks[, .(complete = all(n_weeks >= 52) & .N == uniqueN(crude_refined_week$region)), by = year]
+  sort(complete[complete == TRUE, year])
+}
 
-calculate_ave_refined_crude <- function(crude_refined_annual, ei_crude, ei_gasoline, ei_diesel, ei_jet) {
-  ave_crude_refined <- crude_refined_annual[year %in% 2015:2019,
+# label for a set of averaging years: "2015-2019" if consecutive, else "2015_2018_2019"
+avg_years_label <- function(years) {
+  years <- sort(unique(years))
+  if (all(diff(years) == 1)) paste(range(years), collapse = "-") else paste(years, collapse = "_")
+}
+
+# stop if any requested averaging year is not available in the data
+# (what = name of the year setting; data_name = the data being averaged)
+check_avg_years <- function(years, available_years, what, data_name = "complete Fuel Watch data") {
+  missing <- setdiff(years, available_years)
+  if (length(missing)) {
+    stop(
+      what, ": year(s) ", paste(missing, collapse = ", "),
+      " are not in the ", data_name, ". Available years: ",
+      avg_years_label(available_years)
+    )
+  }
+}
+
+# calculate: average of crude input and refined product production -------
+# averaged over `years` (historic_production_years setting; submitted results 2015-2019)
+
+calculate_ave_refined_crude <- function(crude_refined_annual, ei_crude, ei_gasoline, ei_diesel, ei_jet,
+                                        years = 2015:2019, complete_years = years) {
+  check_avg_years(years, complete_years, "historic_production_years")
+  ave_crude_refined <- crude_refined_annual[year %in% years,
     lapply(.SD, mean, na.rm = T),
     by = "region",
     .SDcols = c("crude_bbl", "gasoline", "diesel", "jet", "residual")
@@ -160,9 +191,11 @@ calculate_ave_cdu <- function(dt_refcap, ave_crude_refined) {
 
 
 
-# calculate: ratio between north and south crude consumption from past 5 years --------
-calculate_region_fuel_ratio <- function(crude_refined_annual) {
-  region_fuel_ratio <- crude_refined_annual[year %in% 2015:2019,
+# calculate: ratio between north and south crude consumption --------
+# shares over `years` (cluster_share_years setting; submitted results 2015-2019)
+calculate_region_fuel_ratio <- function(crude_refined_annual, years = 2015:2019, complete_years = years) {
+  check_avg_years(years, complete_years, "cluster_share_years")
+  region_fuel_ratio <- crude_refined_annual[year %in% years,
     lapply(.SD, sum, na.rm = T),
     by = "region",
     .SDcols = c("crude_bbl", "gasoline", "diesel", "jet", "residual")
@@ -175,7 +208,7 @@ calculate_region_fuel_ratio <- function(crude_refined_annual) {
   )
   region_fuel_ratio[, ratio := bbl / sum(bbl), by = "fuel"]
   region_fuel_ratio[fuel == "crude_bbl", fuel := "crude"]
-  region_fuel_ratio[, years_used := "2015-2019"]
+  region_fuel_ratio[, years_used := avg_years_label(years)]
 
   region_fuel_ratio[, years_used := NULL]
 
@@ -238,8 +271,11 @@ calculate_annual_movements <- function(dt_fpm) {
   refined_movements_annual
 }
 
-calculate_ave_refined_exports <- function(refined_movements_annual, region_fuel_ratio, ei_gasoline, ei_diesel, ei_jet) {
-  ave_refined_exports <- refined_movements_annual[year %in% 2015:2019, lapply(.SD, mean, na.rm = T), by = .(fuel), .SDcols = c("net_export_bbl")]
+# averaged over `years` (export_years setting; submitted results 2015-2019)
+calculate_ave_refined_exports <- function(refined_movements_annual, region_fuel_ratio, ei_gasoline, ei_diesel, ei_jet,
+                                          years = 2015:2019) {
+  check_avg_years(years, unique(refined_movements_annual$year), "export_years", "refined product movements data")
+  ave_refined_exports <- refined_movements_annual[year %in% years, lapply(.SD, mean, na.rm = T), by = .(fuel), .SDcols = c("net_export_bbl")]
 
   ave_refined_exports <- ave_refined_exports[region_fuel_ratio[, .(region, fuel, ratio)], on = .(fuel), nomatch = 0]
   ave_refined_exports[, export_bbl := net_export_bbl * ratio]
@@ -326,9 +362,10 @@ calculate_ref_region_ratio <- function(dt_refcap, crude_refined_week, ei_crude, 
 #
 
 # get amount of REdiesel produced by Kern Oil refinery -----
-calculate_ave_kern_rediesel <- function(dt_rediesel, ei_gasoline, ei_diesel, kern_perc) {
-  # calculate 5 year average of RE diesel consumed in CA
-  ave_kern_rediesel <- dt_rediesel[year %in% 2015:2019, lapply(.SD, mean, na.rm = T), by = .(fuel), .SDcols = c("consumption_gal")]
+calculate_ave_kern_rediesel <- function(dt_rediesel, ei_gasoline, ei_diesel, kern_perc, years = 2015:2019) {
+  # calculate average of RE diesel consumed in CA over `years` (kern_rediesel_years setting; submitted results 2015-2019)
+  check_avg_years(years, unique(dt_rediesel$year), "kern_rediesel_years", "renewable diesel data")
+  ave_kern_rediesel <- dt_rediesel[year %in% years, lapply(.SD, mean, na.rm = T), by = .(fuel), .SDcols = c("consumption_gal")]
   ave_kern_rediesel[, consumption_bbl := consumption_gal / 42]
   ave_kern_rediesel[, consumption_gge := consumption_gal * (ei_diesel / ei_gasoline)]
   ave_kern_rediesel[, consumption_bge := consumption_gge / 42]
