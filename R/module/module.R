@@ -118,7 +118,8 @@ main_refining_module <- function(dem_scens,
         # limit drop-in gasoline demand to limit (if exceeded)
 
         re_gjd_dem[, tot_bge := sum(consumption_bge)]
-        re_gjd_dem[, perc_bge := consumption_bge / sum(consumption_bge)]
+        # share of each renewable fuel; 0 when there is no renewable demand (avoids 0/0)
+        re_gjd_dem[, perc_bge := fifelse(tot_bge > 0, consumption_bge / tot_bge, 0)]
         re_gjd_dem[, rem_bge := tot_bge - re_gjd_dem[fuel == "drop-in gasoline", consumption_bge]]
 
         re_gjd_dem[fuel == "drop-in gasoline", consumption_bge := ifelse(perc_bge > drop_in_perc,
