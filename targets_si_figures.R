@@ -5,8 +5,9 @@
 # scenarios (si_dem_scens, e.g. AATE2 + AATE4) against the same Reference
 # (reference_demand_scenario + historic production). See
 # R/figures/figure_scenarios.R for how figure inputs are translated.
-# For ITS runs there are no SI demand scenarios, so every target here is skipped
-# (targets::tar_cancel()).
+# For ITS runs there are no SI demand scenarios, so every target here is skipped:
+# targets that other targets depend on return NULL (a cancelled target can't be
+# loaded by its dependents), and the rest are cancelled (targets::tar_cancel()).
 
 si_figure_targets <- list(
 
@@ -16,7 +17,7 @@ si_figure_targets <- list(
   tar_target(
     name = npv_plot_result_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       plot_npv_health_labor(
         main_path,
         save_path,
@@ -33,7 +34,7 @@ si_figure_targets <- list(
   tar_target(
     name = npv_plot_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       npv_plot_result_si$fig3_plot_grid_ab_2020ppx_bc
     }
   ),
@@ -122,7 +123,7 @@ si_figure_targets <- list(
   tar_target(
     name = health_gaps_processed_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       process_health_gaps_data(
         recode_dem_scens_for_figs(health_grp, si_dem_scens, reference_demand_scenario),
         dem_slot_labels = si_slot_labels
@@ -132,7 +133,7 @@ si_figure_targets <- list(
   tar_target(
     name = labor_gaps_processed_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       process_labor_gaps_data(
         recode_dem_scens_for_figs(ref_labor_demog_yr, si_dem_scens, reference_demand_scenario),
         dem_slot_labels = si_slot_labels
@@ -176,7 +177,7 @@ si_figure_targets <- list(
   tar_target(
     name = demographic_npv_df_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       plot_hl_levels_df(
         main_path,
         save_path,
@@ -191,7 +192,7 @@ si_figure_targets <- list(
   tar_target(
     name = npv_pc_processed_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       process_npv_pc_data(
         demographic_npv_df_si,
         recode_dem_scens_for_figs(refining_mortality, si_dem_scens, reference_demand_scenario),

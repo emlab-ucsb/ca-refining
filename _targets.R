@@ -59,7 +59,7 @@ list(
   ## indicate if you have access to confidential data (data/confidential-data folder)
   ## TRUE indicates access, FALSE indicates that user does not have access
   tar_target(name = confidential_data_access,
-             command = FALSE),
+             command = TRUE),
   
   # data path (automatically configured)
   tar_target(
@@ -110,6 +110,10 @@ list(
   tar_target(name = export_years, command = historic_years),
   ## renewable diesel: average Kern Oil renewable diesel (ave_kern_rediesel)
   tar_target(name = kern_rediesel_years, command = historic_years),
+  ## low exports scenario: net exports decline linearly from their level in
+  ## this year to zero in 2045 (ts_exports); submitted results 2019. A single
+  ## year (not an average), and no later than the first model year (2020)
+  tar_target(name = low_exports_start_year, command = 2019),
 
   ## Demand projections
   ## "its" = ITS (Brown et al. 2021) BAU and LC1 + CEC 2017 jet (submitted results)
@@ -125,7 +129,7 @@ list(
   tar_target(name = carbob_factor, command = 0.9),
 
   # list save paths (UPDATE VERSION AS NEEDED)
-  tar_target(name = version, command = "test-no-conf-data"),
+  tar_target(name = version, command = "rev2-integration-test"),
   tar_target(
     name = iteration,
     command = paste0(
@@ -1356,7 +1360,8 @@ list(
       ei_crude,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      start_year = low_exports_start_year
     )
   ),
   tar_target(
@@ -1552,6 +1557,41 @@ list(
     name = state_ghg_output,
     command = gather_state_cons_output(indiv_ghg_output)
   ),
+  # save the state level module outputs (untracked; used to compare runs,
+  # extras/revision-checks/compare_runs.R)
+  tar_target(
+    name = save_state_prod_output,
+    command = simple_fwrite_repo(
+      state_prod_output,
+      folder_path = NULL,
+      filename = "state_refining_production.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_state_cons_output,
+    command = simple_fwrite_repo(
+      state_cons_output,
+      folder_path = NULL,
+      filename = "state_refining_consumption.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_state_ghg_output,
+    command = simple_fwrite_repo(
+      state_ghg_output,
+      folder_path = NULL,
+      filename = "state_refining_ghg.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
   tar_target(
     name = tot_fuel_demand_exports,
     command = combine_state_gjd_demand_and_exports(
@@ -1606,7 +1646,7 @@ list(
   tar_target(
     name = fig_demand_ghg_result_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       plot_combined_production(
         demand_panels,
         tot_fuel_demand_exports,
@@ -1619,14 +1659,14 @@ list(
   tar_target(
     name = fig_demand_ghg_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       fig_demand_ghg_result_si$plot
     }
   ),
   tar_target(
     name = fuel_demand_table_si,
     command = {
-      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
       fig_demand_ghg_result_si$demand_table
     }
   ),

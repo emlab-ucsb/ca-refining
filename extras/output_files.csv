@@ -246,3 +246,6 @@ state_disaggregated_npv_pc_fig_inputs_si.csv,results/figures/figures-si,NO
 
 fuel_balance.png,results/figures/extra/fuel-balance,NO
 fuel_balance.pdf,results/figures/extra/fuel-balance,NO
+state_refining_production.csv,tables/other,NO
+state_refining_consumption.csv,tables/other,NO
+state_refining_ghg.csv,tables/other,NO

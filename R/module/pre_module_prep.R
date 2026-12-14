@@ -504,15 +504,23 @@ state_fuel_demand_df <- function(dt_its,
 
 # create time series of exports from 2019 levels to zero in 2045 ------
 
-create_time_series_exports <- function(refined_movements_annual, region_fuel_ratio, ei_crude, ei_gasoline, ei_diesel, ei_jet) {
+# low exports: net exports decline linearly from their start_year level
+# (low_exports_start_year setting; submitted results 2019) to zero in 2045
+create_time_series_exports <- function(refined_movements_annual, region_fuel_ratio, ei_crude, ei_gasoline, ei_diesel, ei_jet,
+                                       start_year = 2019) {
+  check_avg_years(start_year, unique(refined_movements_annual$year), "low_exports_start_year", "refined product movements data")
+  # the series must cover every model year (from 2020); later start years would
+  # leave earlier model years without low-export values
+  if (start_year > 2020) stop("low_exports_start_year must be 2020 or earlier (first model year), not ", start_year)
+
   # create empty data table
   ts_exports <- CJ(
-    year = 2019:2045,
+    year = start_year:2045,
     fuel = c("gasoline", "diesel", "jet")
   )
 
-  # merge with 2019 exports
-  ts_exports <- refined_movements_annual[year == 2019][ts_exports, on = .(year, fuel)]
+  # merge with start year exports
+  ts_exports <- refined_movements_annual[year == start_year][ts_exports, on = .(year, fuel)]
 
   # set 2045 exports to zero
   ts_exports[year == 2045, net_export_bbl := 0]
@@ -522,9 +530,9 @@ create_time_series_exports <- function(refined_movements_annual, region_fuel_rat
   setorder(ts_exports_wide, year)
   setcolorder(ts_exports_wide, c("year", "gasoline", "diesel", "jet"))
 
-  ts_exports_wide[, gasoline := ((0 - gasoline[year == 2019]) / (2045 - 2019)) * (year - 2045)]
-  ts_exports_wide[, diesel := ((0 - diesel[year == 2019]) / (2045 - 2019)) * (year - 2045)]
-  ts_exports_wide[, jet := ((0 - jet[year == 2019]) / (2045 - 2019)) * (year - 2045)]
+  ts_exports_wide[, gasoline := ((0 - gasoline[year == start_year]) / (2045 - start_year)) * (year - 2045)]
+  ts_exports_wide[, diesel := ((0 - diesel[year == start_year]) / (2045 - start_year)) * (year - 2045)]
+  ts_exports_wide[, jet := ((0 - jet[year == start_year]) / (2045 - start_year)) * (year - 2045)]
 
   # get long form
   ts_exports <- melt(ts_exports_wide,
