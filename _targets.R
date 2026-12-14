@@ -86,6 +86,19 @@ list(
   ## "2026" = CEC 2026.11.11 Public_Consolidated_Imports_Exports, 2007-2025
   tar_target(name = movements_data, command = "2019"), ## UPDATE WITH ("2019" or "2026")
 
+  ## Demand projections
+  ## "its" = ITS (Brown et al. 2021) BAU and LC1 + CEC 2017 jet (submitted results)
+  ## "cec" = CEC 2025 IEPR forecast, scenarios Base, AATE2, AATE3, AATE4
+  ##         (R/data-processing/cec_demand_forecast_2025.R; renewables and
+  ##         2020-2024 are placeholders, see that file)
+  tar_target(name = demand_projections, command = "its"), ## UPDATE WITH ("its" or "cec")
+  ## CEC runs: Reference = Base demand + historic production; main-text figures
+  ## show main_dem_scens, the SI shows the other scenarios
+  tar_target(name = cec_reference_scenario, command = "Base"),
+  tar_target(name = cec_main_dem_scens, command = c("Base", "AATE3")),
+  ## retail gasoline (10% ethanol) -> CARBOB, applied to CEC gasoline
+  tar_target(name = carbob_factor, command = 0.9),
+
   # list save paths (UPDATE VERSION AS NEEDED)
   tar_target(name = version, command = "test-no-conf-data"),
   tar_target(
@@ -95,7 +108,9 @@ list(
       ## 2019 LODES runs get a suffix so they never overwrite main results
       if (lodes_year == 2019) "_lodes=2019" else "",
       ## runs with the 2026 CEC movements data get a suffix too
-      if (movements_data == "2026") "_movements=2026" else ""
+      if (movements_data == "2026") "_movements=2026" else "",
+      ## and runs with the CEC 2025 IEPR demand projections
+      if (demand_projections == "cec") "_demand=cec" else ""
     )
   ),
 
@@ -193,7 +208,26 @@ list(
   tar_target(name = cpi2015, command = 100),
 
   # scenarios and regions
-  tar_target(name = dem_scens, command = c("BAU", "LC1")),
+  tar_target(
+    name = dem_scens,
+    command = {
+      if (!demand_projections %in% c("its", "cec")) {
+        stop("demand_projections must be \"its\" or \"cec\", not ", demand_projections)
+      }
+      if (demand_projections == "cec") c("Base", "AATE2", "AATE3", "AATE4") else c("BAU", "LC1")
+    }
+  ),
+  ## Reference scenario = reference_demand_scenario + historic production
+  ## (used by the health and labor calculations)
+  tar_target(
+    name = reference_demand_scenario,
+    command = if (demand_projections == "cec") cec_reference_scenario else "BAU"
+  ),
+  ## demand scenarios shown in the main-text figures (the SI shows the others)
+  tar_target(
+    name = main_dem_scens,
+    command = if (demand_projections == "cec") cec_main_dem_scens else c("BAU", "LC1")
+  ),
   tar_target(
     name = ref_scens,
     command = c("historic exports", "historic production", "low exports")
@@ -304,6 +338,23 @@ list(
     command = file.path(
       main_path,
       "data-files/stocks-flows/raw/cdtfa/Diesel-10-Year-Report.xlsx"
+    ),
+    format = "file"
+  ),
+  # ERL revision: CEC 2025 IEPR fuel demand forecast (demand_projections = "cec")
+  tar_target(
+    name = file_raw_cec_demand_2025,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cec-2025-iepr/CA_Planning_Library_2025_IEPR_Fuel_Demand_Forecast_ada.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cec_conversion_units,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cec-2025-iepr/conversion-units.xlsx"
     ),
     format = "file"
   ),
@@ -674,6 +725,19 @@ list(
   tar_target(
     name = raw_cdtfa_diesel,
     command = read_cdtfa_annual(file_raw_cdtfa_diesel, fuel = "diesel")
+  ),
+  tar_target(
+    name = raw_cec_demand_2025,
+    command = read_cec_demand_forecast(file_raw_cec_demand_2025)
+  ),
+  tar_target(
+    name = cec_gge_factors,
+    command = read_cec_gge_factors(file_raw_cec_demand_2025, file_raw_cec_conversion_units)
+  ),
+  ## CEC historical consumption summary (same file as the military jet input)
+  tar_target(
+    name = raw_cec_consumption_summary,
+    command = read_cec_consumption_summary(file_raw_mil_jet)
   ),
   tar_target(name = dt_refcap, command = read_refcap_data(file_refcap)),
   tar_target(
@@ -1133,14 +1197,33 @@ list(
     )
   ),
   tar_target(
-    name = demand_state,
-    command = state_fuel_demand_df(
-      dt_its,
-      dt_jet,
+    name = cec_demand_state,
+    command = get_cec_demand_state(
+      raw_cec_demand_2025,
+      cec_gge_factors,
+      raw_cec_consumption_summary,
+      carbob_factor,
       ei_gasoline,
       ei_diesel,
       ei_jet
     )
+  ),
+  ## demand input to the refinery model: ITS or CEC (demand_projections setting)
+  tar_target(
+    name = demand_state,
+    command = {
+      if (demand_projections == "cec") {
+        cec_demand_state
+      } else {
+        state_fuel_demand_df(
+          dt_its,
+          dt_jet,
+          ei_gasoline,
+          ei_diesel,
+          ei_jet
+        )
+      }
+    }
   ),
   tar_target(
     name = ts_exports,
@@ -1548,7 +1631,8 @@ list(
       health_weighted,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1563,7 +1647,8 @@ list(
       health_weighted_ref,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1579,7 +1664,8 @@ list(
       health_weighted,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1710,10 +1796,11 @@ list(
           alpha_comp,
           alpha_emp,
           dt_indirect_state_multipliers,
-          indirect_induced_mult
+          indirect_induced_mult,
+          reference_demand_scenario
         )
       }
-    } 
+    }
   ),
   # tar_target(
   #   name = annual_all_impacts_labor,
