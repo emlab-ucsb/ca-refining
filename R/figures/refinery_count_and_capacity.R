@@ -34,7 +34,10 @@ get_refinery_count_and_capacity <- function(res_crude_ref_reg, res_renew_ref_reg
   return(agg_cap_all)
 }
 
-plot_refinery_capacity <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline) {
+plot_refinery_capacity <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline,
+                                   dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
+  # BAU / LC1 are demand-scenario slots; displayed names from dem_slot_labels
+  # (R/figures/figure_scenarios.R), with "Demand" capitalized as before
   agg_cap_all <- get_refinery_count_and_capacity(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline)
 
   fig_refinery_cap <- ggplot(agg_cap_all) +
@@ -42,8 +45,8 @@ plot_refinery_capacity <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crud
     facet_wrap(demand_scenario ~ refining_scenario,
       labeller = labeller(
         demand_scenario = c(
-          "BAU" = "BAU Demand",
-          "LC1" = "Low Demand"
+          "BAU" = sub("demand$", "Demand", dem_slot_labels[["BAU"]]),
+          "LC1" = sub("demand$", "Demand", dem_slot_labels[["LC1"]])
         ),
         refining_scenario = c(
           "historic exports" = "Historical Exports",
@@ -80,7 +83,10 @@ plot_refinery_capacity <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crud
   return(fig_refinery_cap)
 }
 
-plot_refinery_count <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline) {
+plot_refinery_count <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline,
+                                   dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
+  # BAU / LC1 are demand-scenario slots; displayed names from dem_slot_labels
+  # (R/figures/figure_scenarios.R), with "Demand" capitalized as before
   agg_cap_all <- get_refinery_count_and_capacity(res_crude_ref_reg, res_renew_ref_reg, ei_crude, ei_gasoline)
 
   fig_refinery_count <- ggplot(agg_cap_all) +
@@ -88,8 +94,8 @@ plot_refinery_count <- function(res_crude_ref_reg, res_renew_ref_reg, ei_crude, 
     facet_wrap(demand_scenario ~ refining_scenario,
       labeller = labeller(
         demand_scenario = c(
-          "BAU" = "BAU Demand",
-          "LC1" = "Low Demand"
+          "BAU" = sub("demand$", "Demand", dem_slot_labels[["BAU"]]),
+          "LC1" = sub("demand$", "Demand", dem_slot_labels[["LC1"]])
         ),
         refining_scenario = c(
           "historic exports" = "Historical Exports",

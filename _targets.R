@@ -239,6 +239,20 @@ list(
       c("BAU" = "BAU Demand", "LC1" = "Low Carbon Demand")
     }
   ),
+  ## lowercase labels used in the health, labor, and SI figures
+  tar_target(
+    name = dem_scen_labels_short,
+    command = if (demand_projections == "cec") {
+      c("Base" = "Base demand", "AATE2" = "AATE2 demand", "AATE3" = "AATE3 demand", "AATE4" = "AATE4 demand")
+    } else {
+      c("BAU" = "BAU demand", "LC1" = "Low demand")
+    }
+  ),
+  ## the health, labor, and SI figure code uses "BAU" / "LC1" as slots for the
+  ## two plotted demand scenarios; their inputs are translated with
+  ## recode_dem_scens_for_figs() and these are the displayed slot names
+  ## (R/figures/figure_scenarios.R)
+  tar_target(name = main_slot_labels, command = fig_slot_labels(main_dem_scens, dem_scen_labels_short)),
   tar_target(
     name = ref_scens,
     command = c("historic exports", "historic production", "low exports")
@@ -1541,19 +1555,21 @@ list(
   tar_target(
     name = fig_refinery_capacity,
     plot_refinery_capacity(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
-      ei_gasoline
+      ei_gasoline,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
     name = fig_refinery_count,
     plot_refinery_count(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
-      ei_gasoline
+      ei_gasoline,
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -1561,8 +1577,8 @@ list(
   tar_target(
     name = refinery_operations_summary,
     command = get_refinery_count_and_capacity(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
       ei_gasoline
     )
@@ -1570,8 +1586,8 @@ list(
   tar_target(
     name = individual_refineries_operating,
     command = combine_individual_refinery_data(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       renewables_info
     )
   ),
@@ -1773,7 +1789,7 @@ list(
   # Shared data processing targets
   tar_target(
     name = health_gaps_processed,
-    command = process_health_gaps_data(health_grp)
+    command = process_health_gaps_data(recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario), dem_slot_labels = main_slot_labels)
   ),
 
   # tar_target(name = health_pov, command = calculate_poverty_disp(raw_pop_poverty,
@@ -1906,7 +1922,7 @@ list(
 
   tar_target(
     name = labor_gaps_processed,
-    command = process_labor_gaps_data(ref_labor_demog_yr)
+    command = process_labor_gaps_data(recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario), dem_slot_labels = main_slot_labels)
   ),
 
   # tar_target(name = ref_labor_demog_yr, command = calculate_labor_x_demg_annual(
@@ -1957,10 +1973,11 @@ list(
     command = plot_npv_health_labor(
       main_path,
       save_path,
-      refining_mortality,
-      state_ghg_output,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -1973,10 +1990,11 @@ list(
     command = plot_npv_health_labor_ref(
       main_path,
       save_path,
-      refining_mortality = refining_mortality_ref,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality_ref, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1988,10 +2006,11 @@ list(
     command = plot_npv_health_labor_annual_vsl(
       main_path,
       save_path,
-      refining_mortality = refining_mortality,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2003,10 +2022,11 @@ list(
     command = plot_npv_health_labor_non_age_vsl(
       main_path,
       save_path,
-      refining_mortality = refining_mortality_constant_vsl,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality_constant_vsl, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2052,10 +2072,11 @@ list(
     command = plot_npv_labor_oilpx(
       main_path,
       save_path,
-      state_ghg_output,
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor,
-      variant = "base"
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      variant = "base",
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2063,7 +2084,8 @@ list(
     command = plot_health_levels(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2071,9 +2093,10 @@ list(
     command = plot_health_levels_pc(
       main_path,
       save_path,
-      health_grp,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2081,7 +2104,8 @@ list(
     command = plot_health_levels_pm25(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2089,9 +2113,10 @@ list(
     command = plot_labor_levels(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2099,9 +2124,10 @@ list(
     command = plot_labor_levels_pmil(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2109,7 +2135,8 @@ list(
     command = plot_health_levels_gaps(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2117,9 +2144,10 @@ list(
     command = plot_health_levels_gaps_pmil(
       main_path,
       save_path,
-      health_grp,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2127,7 +2155,8 @@ list(
     command = plot_health_levels_gaps_pm25(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2135,9 +2164,10 @@ list(
     command = plot_labor_levels_gaps(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2145,9 +2175,10 @@ list(
     command = plot_labor_levels_gaps_pmil(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2155,10 +2186,11 @@ list(
     command = plot_hl_levels_df(
       main_path,
       save_path,
-      ref_mortality_demog,
-      ref_labor_demog,
-      state_ghg_output,
-      dt_ghg_2019
+      recode_dem_scens_for_figs(ref_mortality_demog, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
+      dt_ghg_2019,
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -2167,7 +2199,7 @@ list(
     name = npv_pc_processed,
     command = process_npv_pc_data(
       demographic_npv_df,
-      refining_mortality,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       pop_ratios
     )
   ),
@@ -2209,10 +2241,11 @@ list(
     name = demographic_npv_plot_pc,
     command = plot_hl_levels_pc(
       demographic_npv_df,
-      refining_mortality,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       pop_ratios,
       main_path,
-      save_path
+      save_path,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2220,10 +2253,11 @@ list(
     command = fig4_hl(
       main_path,
       save_path,
-      health_grp,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2231,10 +2265,11 @@ list(
     command = fig4_hl_pmil(
       main_path,
       save_path,
-      health_grp,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2259,15 +2294,15 @@ list(
       dt_renref,
       renewables_info,
       dt_altair,
-      refining_site_output,
-      refining_sites_cons_ghg_2019_2045,
+      recode_dem_scens_for_figs(refining_site_output, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_sites_cons_ghg_2019_2045, main_dem_scens, reference_demand_scenario),
       raw_counties,
       raw_ct_2020_all,
       raw_ces,
       dt_inmap_re,
       raw_ct_2019,
-      health_weighted,
-      refining_mortality,
+      recode_dem_scens_for_figs(health_weighted, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       ca_regions,
       raw_pop_income_2021,
       cpi2020,
@@ -3681,10 +3716,11 @@ list(
       plot_npv_labor_oilpx(
         main_path,
         save_path,
-        state_ghg_output,
+        recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
         dt_ghg_2019,
-        annual_all_impacts_labor,
-        variant = "2020ppx"
+        recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+        variant = "2020ppx",
+        dem_slot_labels = main_slot_labels
       ),
       NULL,
       "state_npv_labor_fig_2020ppx",
@@ -3705,10 +3741,11 @@ list(
       plot_npv_labor_oilpx(
         main_path,
         save_path,
-        state_ghg_output,
+        recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
         dt_ghg_2019,
-        annual_all_impacts_labor,
-        variant = "bartik"
+        recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+        variant = "bartik",
+        dem_slot_labels = main_slot_labels
       ),
       NULL,
       "state_npv_labor_fig_2020ppx_bartik",
