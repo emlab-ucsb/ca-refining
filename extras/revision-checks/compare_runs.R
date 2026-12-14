@@ -127,6 +127,14 @@ all[, run := factor(run, levels = names(runs))]
 base <- all[run == baseline_run, .(demand_scenario, refining_scenario, metric, baseline_value = value)]
 all <- merge(all, base, by = c("demand_scenario", "refining_scenario", "metric"), all.x = TRUE)
 all[, pct_diff_vs_baseline := 100 * (value / baseline_value - 1)]
+
+# CEC runs: percent difference from the CEC-demand-only run (same scenario codes)
+cec_run <- "demand=cec"
+if (cec_run %in% all$run) {
+  cec <- all[run == cec_run, .(demand_scenario, refining_scenario, metric, cec_value = value)]
+  all <- merge(all, cec, by = c("demand_scenario", "refining_scenario", "metric"), all.x = TRUE)
+  all[, pct_diff_vs_cec_run := 100 * (value / cec_value - 1)]
+}
 setorder(all, metric, demand_scenario, refining_scenario, run)
 
 # print a wide table per metric
