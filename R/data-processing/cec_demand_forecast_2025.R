@@ -192,3 +192,55 @@ get_cec_demand_state <- function(
   stopifnot(demand[, .N, by = .(scenario, fuel)][, all(N == 26)], !anyNA(demand))
   demand[]
 }
+
+# plot: CEC demand input to the model, by fuel and scenario ------------------------
+# Lines by scenario; 2020-2024 (placeholder: straight line to CEC 2025) dashed,
+# CEC forecast years (2025-2045) solid.
+plot_cec_demand_state <- function(cec_demand_state, carbob_factor) {
+  d <- data.table::copy(cec_demand_state)[fuel %in% c("gasoline", "diesel", "jet")]
+  d[, fuel := as.character(fuel)]
+  d <- data.table::rbindlist(list(
+    d[, .(scenario, fuel, year, consumption_bge)],
+    d[, .(fuel = "total", consumption_bge = sum(consumption_bge)), by = .(scenario, year)]
+  ), use.names = TRUE)
+  fuel_labels <- c(gasoline = "Gasoline (CARBOB)", diesel = "Diesel (incl. off-road)", jet = "Jet fuel", total = "Gasoline + diesel + jet")
+  d[, fuel := factor(fuel_labels[fuel], levels = fuel_labels)]
+  d[, scenario := factor(scenario, levels = c("Base", "AATE2", "AATE3", "AATE4"))]
+  # two overlapping segments so the dashed and solid lines meet at 2025
+  d <- data.table::rbindlist(list(
+    d[year <= 2025][, period := "2020-2024: placeholder (straight line to CEC 2025)"],
+    d[year >= 2025][, period := "2025-2045: CEC 2025 IEPR forecast"]
+  ))
+
+  ggplot2::ggplot(d, ggplot2::aes(x = year, y = consumption_bge / 1e6, color = scenario, linetype = period)) +
+    ggplot2::geom_vline(xintercept = 2025, color = "grey50", linewidth = 0.3) +
+    ggplot2::geom_line(linewidth = 0.8, alpha = 0.7) +
+    ggplot2::facet_wrap(~fuel, nrow = 1, scales = "free_y") +
+    ggplot2::scale_x_continuous(breaks = seq(2020, 2045, 5)) +
+    ggplot2::scale_y_continuous(limits = c(0, NA), labels = scales::comma) +
+    ggplot2::scale_color_manual(values = c("Base" = "#0072B2", "AATE2" = "#009E73", "AATE3" = "#E69F00", "AATE4" = "#CC79A7")) +
+    ggplot2::scale_linetype_manual(values = c("dashed", "solid")) +
+    ggplot2::labs(
+      title = "CEC 2025 IEPR demand projections used in the model (demand_projections = \"cec\")",
+      subtitle = "Lines are semi-transparent; scenarios overlap where they are equal (all scenarios through 2025, and jet fuel in all years).",
+      x = NULL,
+      y = "Million bge per year",
+      color = NULL,
+      linetype = NULL,
+      caption = paste(
+        paste0("Gasoline = CEC gasoline x ", carbob_factor, " (retail gasoline to CARBOB), all vehicle types incl. aviation and off-road. Diesel incl. off-road. Jet: all CEC jet fuel"),
+        "(coverage of interstate and military aviation not yet known). E85, electricity, hydrogen, natural gas, and propane excluded.",
+        "PLACEHOLDERS: 2020-2024 is a straight line from actual 2019 (gasoline, diesel) or 2016 (jet; CEC consumption summary) to CEC 2025.",
+        "Renewable fuels (drop-in gasoline, renewable diesel, SAF) are set to 0 and not shown.",
+        sep = "\n"
+      )
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "vertical",
+      legend.key.width = ggplot2::unit(1.2, "cm"),
+      plot.caption = ggplot2::element_text(hjust = 0)
+    ) +
+    ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(alpha = 1)))
+}

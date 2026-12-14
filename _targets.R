@@ -1208,6 +1208,26 @@ list(
       ei_jet
     )
   ),
+  tar_target(
+    name = fig_cec_demand_state,
+    command = plot_cec_demand_state(cec_demand_state, carbob_factor)
+  ),
+  tar_target(
+    name = save_fig_cec_demand_state,
+    command = simple_ggsave_repo(
+      fig_cec_demand_state,
+      NULL,
+      "cec_demand_state",
+      width = 12,
+      height = 6,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cec-demand"
+    ),
+    format = "file"
+  ),
   ## demand input to the refinery model: ITS or CEC (demand_projections setting)
   tar_target(
     name = demand_state,
