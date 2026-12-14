@@ -228,6 +228,17 @@ list(
     name = main_dem_scens,
     command = if (demand_projections == "cec") cec_main_dem_scens else c("BAU", "LC1")
   ),
+  ## demand scenarios shown in the SI versions of the figures (none for ITS)
+  tar_target(name = si_dem_scens, command = setdiff(dem_scens, main_dem_scens)),
+  ## figure labels for the demand scenarios
+  tar_target(
+    name = dem_scen_labels,
+    command = if (demand_projections == "cec") {
+      c("Base" = "Base Demand", "AATE2" = "AATE2 Demand", "AATE3" = "AATE3 Demand", "AATE4" = "AATE4 Demand")
+    } else {
+      c("BAU" = "BAU Demand", "LC1" = "Low Carbon Demand")
+    }
+  ),
   tar_target(
     name = ref_scens,
     command = c("historic exports", "historic production", "low exports")
@@ -1467,14 +1478,27 @@ list(
   ),
 
   # paper figures
+  ## Figure 2 demand panels: ITS or CEC (demand_projections setting)
+  tar_target(
+    name = its_demand_panels,
+    command = prep_its_demand_panels(dt_its, dt_jet, dt_intra)
+  ),
+  tar_target(
+    name = cec_demand_panels,
+    command = prep_cec_demand_panels(raw_cec_demand_2025, cec_demand_state)
+  ),
+  tar_target(
+    name = demand_panels,
+    command = if (demand_projections == "cec") cec_demand_panels else its_demand_panels
+  ),
   tar_target(
     name = fig_demand_ghg_result,
     command = plot_combined_production(
-      dt_its,
-      dt_jet,
-      dt_intra,
+      demand_panels,
       tot_fuel_demand_exports,
-      state_ghg_output
+      state_ghg_output,
+      main_dem_scens,
+      dem_scen_labels
     )
   ),
   tar_target(
@@ -1484,6 +1508,35 @@ list(
   tar_target(
     name = fuel_demand_table,
     command = fig_demand_ghg_result$demand_table
+  ),
+  ## SI version of Figure 2 with the other two demand scenarios (CEC runs only;
+  ## skipped when there are no SI demand scenarios)
+  tar_target(
+    name = fig_demand_ghg_result_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      plot_combined_production(
+        demand_panels,
+        tot_fuel_demand_exports,
+        state_ghg_output,
+        si_dem_scens,
+        dem_scen_labels
+      )
+    }
+  ),
+  tar_target(
+    name = fig_demand_ghg_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      fig_demand_ghg_result_si$plot
+    }
+  ),
+  tar_target(
+    name = fuel_demand_table_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      fig_demand_ghg_result_si$demand_table
+    }
   ),
   tar_target(
     name = fig_refinery_capacity,
@@ -2810,6 +2863,40 @@ list(
       file_type = "figure",
       figure_number = "figure-2"
     ),
+    format = "file"
+  ),
+  ## SI version of Figure 2 (CEC runs only)
+  tar_target(
+    name = save_fig_demand_ghg_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      simple_ggsave_repo(
+        fig_demand_ghg_si,
+        NULL,
+        "combined_its_and_production_si",
+        width = 25,
+        save_path = save_path,
+        file_type = "figure",
+        figure_number = "figures-si",
+        height = 15,
+        dpi = 600
+      )
+    },
+    format = "file"
+  ),
+  tar_target(
+    name = save_fuel_demand_table_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      simple_fwrite_repo(
+        fuel_demand_table_si,
+        NULL,
+        "fuel_demand_summary_2020_2045_si.csv",
+        save_path = save_path,
+        file_type = "figure",
+        figure_number = "figures-si"
+      )
+    },
     format = "file"
   ),
   tar_target(
