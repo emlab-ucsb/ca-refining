@@ -123,11 +123,14 @@ divide_gjd_demand_crude_refineries <- function(
     export_bge,
     export_bbl
   )]
+  # exports keep their sign: in historic production a cluster's exports can be
+  # negative (refinery output below the cluster's own demand), which lowers
+  # production; abs() would raise it instead
   ref_crude_gjd[,
-    traditional_production_bge := consumption_bge + abs(export_bge)
+    traditional_production_bge := consumption_bge + export_bge
   ]
   ref_crude_gjd[,
-    traditional_production_bbl := consumption_bbl + abs(export_bbl)
+    traditional_production_bbl := consumption_bbl + export_bbl
   ]
 
   # merge demand with operating crude refineries
