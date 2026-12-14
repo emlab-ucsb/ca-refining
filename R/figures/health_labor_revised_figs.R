@@ -789,7 +789,9 @@ plot_npv_health_labor <- function(
   state_ghg_output,
   dt_ghg_2019,
   annual_all_impacts_labor,
-  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-3"
 ) {
   npv_df <- refining_mortality %>% as.data.table()
 
@@ -1609,7 +1611,7 @@ plot_npv_health_labor <- function(
 
   ## save legends
   # Create legends directory if it doesn't exist
-  legends_dir <- file.path(save_path, "results", "figures", "figure-3")
+  legends_dir <- file.path(save_path, "results", "figures", if (is.null(fig_folder)) "figure-3" else fig_folder)
   if (!dir.exists(legends_dir)) {
     dir.create(legends_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -1617,7 +1619,7 @@ plot_npv_health_labor <- function(
   ggsave(
     plot = low_legend,
     device = "pdf",
-    filename = "fig3_low_legend.pdf",
+    filename = paste0("fig3_low_legend", file_suffix, ".pdf"),
     path = legends_dir,
     dpi = 600
   )
@@ -1685,7 +1687,7 @@ plot_npv_health_labor <- function(
   ggsave(
     plot = high_legend,
     device = "pdf",
-    filename = "fig3_high_legend.pdf",
+    filename = paste0("fig3_high_legend", file_suffix, ".pdf"),
     path = legends_dir,
     dpi = 600
   )
@@ -9704,7 +9706,9 @@ plot_hl_levels_pc <- function(
   pop_ratios,
   main_path,
   save_path,
-  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-5"
 ) {
   ## copy npv results
   plot_df_long <- copy(demographic_npv_df)
@@ -10454,13 +10458,13 @@ plot_hl_levels_pc <- function(
   simple_ggsave_repo(
     plot = hl_pc_plot_grid_nl_2020ppx,
     folder_path = NULL,
-    filename = "demographic_npv_pc_fig_2020ppx",
+    filename = paste0("demographic_npv_pc_fig_2020ppx", file_suffix),
     width = 11,
     height = 12,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "figure-5"
+    figure_number = if (is.null(fig_folder)) "figure-5" else fig_folder
   )
 
   ## all together now
@@ -12800,7 +12804,9 @@ fig4_hl_pmil <- function(
   ref_labor_demog_yr,
   refining_mortality,
   pop_ratios,
-  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-4" and extra/extra-figure-4
 ) {
   ## calc 2020 pop by demographic
   pop_2020 <- refining_mortality %>%
@@ -13881,14 +13887,14 @@ fig4_hl_pmil <- function(
   simple_ggsave_repo(
     plot = health_labor_plot_2020ppx,
     folder_path = NULL,
-    filename = "health_labor_gaps_pmil_plot_2020ppx",
+    filename = paste0("health_labor_gaps_pmil_plot_2020ppx", file_suffix),
     width = 18,
     height = 6,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "extra-figure-4",
-    extra_subfolder = "extra-figure-4"
+    figure_number = if (is.null(fig_folder)) "extra-figure-4" else fig_folder,
+    extra_subfolder = if (is.null(fig_folder)) "extra-figure-4" else NULL
   )
 
   health_labor_plot_2020ppx_no_reemp <- plot_grid(
@@ -13910,13 +13916,13 @@ fig4_hl_pmil <- function(
   simple_ggsave_repo(
     plot = health_labor_plot_2020ppx_no_reemp,
     folder_path = NULL,
-    filename = "health_labor_gaps_pmil_plot_2020ppx_no_reemp",
+    filename = paste0("health_labor_gaps_pmil_plot_2020ppx_no_reemp", file_suffix),
     width = 18,
     height = 6,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "figure-4"
+    figure_number = if (is.null(fig_folder)) "figure-4" else fig_folder
   )
 
   health_labor_plot <- plot_grid(

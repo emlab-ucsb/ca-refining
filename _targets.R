@@ -49,6 +49,10 @@ source("extras/plot_settings.R")
 # Load data path configuration (auto-detects or prompts user)
 source("setup_data_paths.R")
 
+# SI versions of the paper figures for the other demand scenarios (CEC runs);
+# defines si_figure_targets, included at the end of the target list below
+source("targets_si_figures.R")
+
 # Replace the target list below with your own:
 list(
   
@@ -291,6 +295,11 @@ list(
   ## recode_dem_scens_for_figs() and these are the displayed slot names
   ## (R/figures/figure_scenarios.R)
   tar_target(name = main_slot_labels, command = fig_slot_labels(main_dem_scens, dem_scen_labels_short)),
+  ## same for the SI figures (NULL when there are no SI demand scenarios, i.e. ITS runs)
+  tar_target(
+    name = si_slot_labels,
+    command = if (length(si_dem_scens) == 2) fig_slot_labels(si_dem_scens, dem_scen_labels_short) else NULL
+  ),
   tar_target(
     name = ref_scens,
     command = c("historic exports", "historic production", "low exports")
@@ -3920,5 +3929,8 @@ list(
       extra_subfolder = "cdtfa"
     ),
     format = "file"
-  )
+  ),
+
+  # ---- SI figures for the other demand scenarios (targets_si_figures.R) ----
+  si_figure_targets
 )
