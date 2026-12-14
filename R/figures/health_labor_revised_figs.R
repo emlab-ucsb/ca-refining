@@ -100,14 +100,16 @@ process_labor_gaps_data <- function(ref_labor_demog_yr, dem_slot_labels = c(BAU 
     scenario_title := str_replace(scenario_title, "historic", "historical")
   ]
 
-  ## factor scenario
+  ## factor scenario (same order as scenario_title)
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
       paste0(dem_slot_labels[["BAU"]], " - historical production"),
-      "Low C. demand - historical production",
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
       paste0(dem_slot_labels[["BAU"]], " - low exports"),
-      "Low C. demand - low exports"
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
