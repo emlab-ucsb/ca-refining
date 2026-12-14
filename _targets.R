@@ -60,7 +60,7 @@ list(
   # data path (automatically configured)
   tar_target(
     name = main_path,
-    command = main_path
+    command = data_main_path # set by setup_data_paths.R
   ),
 
   ## set module settings for specific run (cuf and beta)
