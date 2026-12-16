@@ -170,3 +170,94 @@ plot_fuel_balance <- function(fuel_balance, carbob_factor) {
       legend.key.width = ggplot2::unit(2, "line")
     )
 }
+
+# plot: CEC demand forecast with the balance and CDTFA as history -------------------
+# Same panels as plot_cec_demand_state() (million bge), but the years before the
+# forecast show the balance check's main series (production + imports - exports)
+# and CDTFA sales instead of the 2020-2024 placeholder. Figure only: the model's
+# 2020-2024 demand is still the placeholder.
+# Gallons -> GGE with the CEC's own factors (cec_gge_factors, from the forecast
+# file's README sheet), the factors behind the CEC forecast's GGE, so history and
+# forecast are on the same energy basis. bge = GGE / 42, as in cec_demand_state.
+# The model converts CEC GGE to gallons with the EIA energy ratios instead
+# (get_cec_demand_state()); the caption gives both.
+plot_cec_demand_with_balance <- function(cec_demand_state, fuel_balance, cec_gge_factors, carbob_factor,
+                                         ei_gasoline, ei_diesel, ei_jet) {
+  gge_per_gal <- c(
+    gasoline = cec_gge_factors[fuel_type == "Gasoline", gge_per_unit],
+    diesel = cec_gge_factors[fuel_type == "Diesel", gge_per_unit],
+    jet = cec_gge_factors[fuel_type == "Jet Fuel", gge_per_unit]
+  )
+  stopifnot(length(gge_per_gal) == 3, !anyNA(gge_per_gal))
+
+  # forecast years only (2025-2045)
+  fc <- data.table::copy(cec_demand_state)[fuel %in% c("gasoline", "diesel", "jet") & year >= 2025]
+  fc[, fuel := as.character(fuel)]
+  fc <- data.table::rbindlist(list(
+    fc[, .(scenario, fuel, year, consumption_bge)],
+    fc[, .(fuel = "total", consumption_bge = sum(consumption_bge)), by = .(scenario, year)]
+  ), use.names = TRUE)
+
+  # history: main balance series and CDTFA, gallons -> bge
+  hist <- data.table::copy(fuel_balance)[main == TRUE]
+  stopifnot(hist[, .N, by = .(fuel, year)][, all(N == 1)])
+  hist[, bal_bge := balance_gal * gge_per_gal[fuel] / 42]
+  hist[, cdtfa_bge := cdtfa_gal * gge_per_gal[fuel] / 42]
+  # total = gasoline + diesel + jet, only in years with all three; no CDTFA total (no jet)
+  bal <- data.table::rbindlist(list(
+    hist[, .(fuel, year, value = bal_bge)],
+    hist[, .(fuel = "total", value = sum(bal_bge), n = .N), by = year][n == 3, .(fuel, year, value)]
+  ), use.names = TRUE)
+  cdtfa <- hist[!is.na(cdtfa_bge), .(fuel, year, value = cdtfa_bge)]
+
+  fuel_labels <- c(gasoline = "Gasoline (CARBOB)", diesel = "Diesel (incl. off-road)", jet = "Jet fuel", total = "Gasoline + diesel + jet")
+  fc[, fuel := factor(fuel_labels[fuel], levels = fuel_labels)]
+  bal[, fuel := factor(fuel_labels[fuel], levels = fuel_labels)]
+  cdtfa[, fuel := factor(fuel_labels[fuel], levels = fuel_labels)]
+  fc[, scenario := factor(scenario, levels = c("Base", "AATE2", "AATE3", "AATE4"))]
+
+  bal_lab <- "Production + imports - exports (balance check, main series)"
+  cols <- c("Base" = "#0072B2", "AATE2" = "#009E73", "AATE3" = "#E69F00", "AATE4" = "#CC79A7")
+  cols[bal_lab] <- "grey30"
+
+  ggplot2::ggplot() +
+    ggplot2::geom_vline(xintercept = 2025, color = "grey50", linewidth = 0.3) +
+    ggplot2::geom_line(data = bal, ggplot2::aes(x = year, y = value / 1e6, color = bal_lab), linewidth = 0.8) +
+    ggplot2::geom_point(data = cdtfa, ggplot2::aes(x = year, y = value / 1e6, shape = "CDTFA taxable sales"), size = 1.8) +
+    ggplot2::geom_line(data = fc, ggplot2::aes(x = year, y = consumption_bge / 1e6, color = scenario), linewidth = 0.8, alpha = 0.7) +
+    ggplot2::facet_wrap(~fuel, nrow = 1, scales = "free_y") +
+    ggplot2::scale_x_continuous(breaks = seq(2015, 2045, 10)) +
+    ggplot2::scale_y_continuous(limits = c(0, NA), labels = scales::comma) +
+    ggplot2::scale_color_manual(values = cols, breaks = c(bal_lab, "Base", "AATE2", "AATE3", "AATE4")) +
+    ggplot2::scale_shape_manual(values = c("CDTFA taxable sales" = 16)) +
+    ggplot2::labs(
+      title = "CEC 2025 IEPR demand projections (2025-2045) with historical balance and CDTFA sales",
+      subtitle = "Lines are semi-transparent; scenarios overlap where they are equal (all scenarios in 2025, and jet fuel in all years).",
+      x = NULL,
+      y = "Million bge per year",
+      color = NULL,
+      shape = NULL,
+      caption = paste(
+        "History: balance check main series (CEC Weekly Fuels Watch net production + CEC consolidated imports - exports; diesel = all distillates + all diesel movements), 2014-2025;",
+        paste0("CDTFA taxable sales, 2017-2025 (diesel excludes dyed diesel; no jet). Gasoline on a CARBOB basis (x ", carbob_factor, "), as in the forecast. Forecast as in the CEC demand figure; the model's"),
+        "2020-2024 demand is still the placeholder (straight line to CEC 2025), not the history shown here.",
+        paste0(
+          "Units: gallons -> GGE with the CEC's factors from the forecast file (CA_Planning_Library_2025_IEPR_Fuel_Demand_Forecast_ada.xlsx, README sheet): diesel ",
+          round(gge_per_gal[["diesel"]], 3), ", jet ", round(gge_per_gal[["jet"]], 3), " GGE per gallon; bge = GGE / 42."
+        ),
+        paste0(
+          "The model currently converts CEC GGE to gallons with EIA energy-content ratios instead (diesel ",
+          round(ei_diesel / ei_gasoline, 3), ", jet ", round(ei_jet / ei_gasoline, 3), " GGE per gallon)."
+        ),
+        sep = "\n"
+      )
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "vertical",
+      legend.key.width = ggplot2::unit(1.2, "cm"),
+      plot.caption = ggplot2::element_text(hjust = 0)
+    ) +
+    ggplot2::guides(color = ggplot2::guide_legend(override.aes = list(alpha = 1), order = 1), shape = ggplot2::guide_legend(order = 2))
+}

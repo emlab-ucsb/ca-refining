@@ -4010,6 +4010,36 @@ list(
     ),
     format = "file"
   ),
+  ## CEC demand forecast with the balance and CDTFA as history (figure only; the
+  ## model's 2020-2024 demand is still the placeholder)
+  tar_target(
+    name = fig_cec_demand_with_balance,
+    command = plot_cec_demand_with_balance(
+      cec_demand_state,
+      fuel_balance,
+      cec_gge_factors,
+      carbob_factor,
+      ei_gasoline,
+      ei_diesel,
+      ei_jet
+    )
+  ),
+  tar_target(
+    name = save_fig_cec_demand_with_balance,
+    command = simple_ggsave_repo(
+      fig_cec_demand_with_balance,
+      NULL,
+      "cec_demand_with_balance",
+      width = 12,
+      height = 6.5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cec-demand"
+    ),
+    format = "file"
+  ),
 
   # ---- SI figures for the other demand scenarios (targets_si_figures.R) ----
   si_figure_targets
