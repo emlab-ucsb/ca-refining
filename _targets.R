@@ -156,6 +156,10 @@ list(
       } else "",
       if (!setequal(kern_rediesel_years, historic_years)) {
         paste0("_kernyears=", avg_years_label(kern_rediesel_years))
+      } else "",
+      ## and runs with a Low Exports start year other than 2019 (submitted results)
+      if (low_exports_start_year != 2019) {
+        paste0("_lowexpstart=", low_exports_start_year)
       } else ""
     )
   ),
