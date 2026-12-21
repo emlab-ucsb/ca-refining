@@ -313,3 +313,319 @@ plot_state_cec_movements <- function(cec_movements_state) {
       plot.caption = ggplot2::element_text(hjust = 0)
     )
 }
+
+# process: annual flows into and out of each cluster, by movement type -------------
+# Gasoline, diesel total, and jet only. Each cluster's flows (volumes reported as
+# positive barrels):
+#   in:  foreign imports (FI), interstate imports (DI), transfer in from the other
+#        cluster (South to North for north; North to South for south)
+#   out: foreign exports (FE), interstate exports (DE), transfer out to the other
+#        cluster (North to South for north; South to North for south)
+# In the file, exports are negative and both transfer rows (NS, SN) are positive.
+get_annual_cec_cluster_movements <- function(dt_fpm_2026) {
+  dt <- data.table::copy(dt_fpm_2026[fuel %chin% c("gasoline", "diesel", "jet")])
+  dt[, year := as.integer(substr(as.character(date), 1, 4))]
+
+  # complete calendar years only
+  n_months <- dt[, .(n = data.table::uniqueN(date)), by = year]
+  stopifnot(n_months[, all(n == 12)])
+
+  # signs in the file: imports and transfers >= 0, exports <= 0
+  stopifnot(
+    dt[code %chin% c("FI", "DI", "NS", "SN"), all(thous_bbl >= 0, na.rm = TRUE)],
+    dt[code %chin% c("FE", "DE"), all(thous_bbl <= 0, na.rm = TRUE)]
+  )
+
+  # each code -> cluster, direction, and movement type (each transfer row is an
+  # outflow from one cluster and an inflow to the other)
+  flow_map <- data.table::data.table(
+    code = c("FI", "DI", "FE", "DE", "FI", "DI", "FE", "DE", "NS", "NS", "SN", "SN"),
+    location = c("north", "north", "north", "north", "south", "south", "south", "south", "both", "both", "both", "both"),
+    cluster = c("north", "north", "north", "north", "south", "south", "south", "south", "north", "south", "south", "north"),
+    direction = c("in", "in", "out", "out", "in", "in", "out", "out", "out", "in", "out", "in"),
+    movement_type = c(
+      "foreign", "interstate", "foreign", "interstate", "foreign", "interstate", "foreign", "interstate",
+      "other_cluster", "other_cluster", "other_cluster", "other_cluster"
+    )
+  )
+  stopifnot(all(dt[, paste(code, location)] %chin% flow_map[, paste(code, location)]))
+  dt <- merge(
+    dt[, .(year, fuel, code, location, thous_bbl)],
+    flow_map,
+    by = c("code", "location"),
+    allow.cartesian = TRUE
+  )
+
+  annual <- dt[,
+    .(volume_bbl = abs(sum(thous_bbl, na.rm = TRUE)) * 1e3),
+    by = .(year, fuel, cluster, direction, movement_type)
+  ]
+  stopifnot(annual[, .N, by = .(year, fuel, cluster)][, all(N == 6)])
+
+  data.table::setorder(annual, fuel, cluster, direction, movement_type, year)
+  annual[]
+}
+
+# process: annual net out-of-state exports by cluster ------------------------------
+# Net out-of-state exports = (foreign + interstate exports) - (foreign + interstate
+# imports); transfers between the clusters are excluded. Summed over the two
+# clusters, this is net exports as calculate_annual_movements()
+# (R/module/pre_module_prep.R) computes them.
+get_cec_cluster_net_exports <- function(cec_movements_cluster) {
+  d <- cec_movements_cluster[movement_type != "other_cluster"]
+  d[,
+    .(net_export_bbl = sum(data.table::fifelse(direction == "out", volume_bbl, -volume_bbl))),
+    by = .(year, fuel, cluster)
+  ]
+}
+
+# process: annual interstate exports by pipeline line (old file) and in total
+# (new file) ---------------------------------------------------------------------
+# Old file (dt_fpm, Finished_Products_Movements.xlsx, 2007-2019): pipeline export
+# rows (code PE), one per line, and marine interstate exports (code DE). The new
+# file (dt_fpm_2026, 2007-2025) reports pipeline exports inside interstate exports
+# (DE), with no split by line. Gasoline, diesel total, and jet; volumes as
+# positive barrels. movement is the row label as given in the file; series is the
+# pipeline line name (label without the NC/SC prefix and the " Adjusted" suffix),
+# "marine" for old-file DE, and "total" for new-file DE.
+get_annual_cec_interstate_exports_by_line <- function(dt_fpm, dt_fpm_2026) {
+  old <- data.table::copy(dt_fpm[code %chin% c("PE", "DE")])
+  old[, movement := trimws(movement)]
+  old[, `:=`(
+    file = "old",
+    series = data.table::fifelse(code == "PE", sub(" Adjusted$", "", sub("^(NC|SC) ", "", movement)), "marine")
+  )]
+  new <- data.table::copy(dt_fpm_2026[code == "DE" & fuel %chin% c("gasoline", "diesel", "jet")])
+  new[, `:=`(file = "new", movement = trimws(movement), series = "total")]
+
+  dt <- data.table::rbindlist(list(old, new), use.names = TRUE)
+  dt[, year := as.integer(substr(as.character(date), 1, 4))]
+
+  # complete calendar years only; exports are negative in both files
+  n_months <- dt[, .(n = data.table::uniqueN(date)), by = .(file, year)]
+  stopifnot(n_months[, all(n == 12)], dt[, all(thous_bbl <= 0, na.rm = TRUE)])
+
+  annual <- dt[,
+    .(volume_bbl = -sum(thous_bbl, na.rm = TRUE) * 1e3),
+    by = .(file, year, fuel, cluster = location, code, movement, series)
+  ]
+
+  # old-file marine + pipeline vs new-file interstate exports, by cluster and fuel
+  chk <- merge(
+    annual[file == "old", .(old_bbl = sum(volume_bbl)), by = .(year, fuel, cluster)],
+    annual[file == "new", .(new_bbl = sum(volume_bbl)), by = .(year, fuel, cluster)],
+    by = c("year", "fuel", "cluster")
+  )
+  chk[, pct_diff := 100 * abs(new_bbl / old_bbl - 1)]
+  chk <- chk[, .(max_pct_diff = round(max(pct_diff), 2)), by = year]
+  message(
+    "CEC interstate exports, old file (marine + pipeline) vs new file, max annual difference by cluster and fuel: ",
+    paste0(chk$year, " ", chk$max_pct_diff, "%", collapse = ", ")
+  )
+
+  data.table::setorder(annual, file, fuel, cluster, series, year)
+  annual[]
+}
+
+# fuel labels for the three fuels in the cluster, pipeline, and transfer figures
+cec_movement_fuel_levels_3 <- cec_movement_fuel_labels[c("gasoline", "diesel", "jet")]
+
+# plot: annual flows into and out of each cluster ----------------------------------
+# Diverging stacked bars: flows into the cluster above zero, flows out below zero
+# (sign flipped for the plot only). Line: net out-of-state exports of the cluster.
+plot_cec_cluster_movements <- function(cec_movements_cluster) {
+  d <- data.table::copy(cec_movements_cluster)
+  net <- get_cec_cluster_net_exports(d)
+  d[direction == "out", volume_bbl := -volume_bbl]
+  type_labels <- c(
+    foreign = "Foreign",
+    interstate = "Interstate",
+    other_cluster = "Transfer with the other cluster"
+  )
+  d[, movement_type := factor(type_labels[movement_type], levels = type_labels)]
+  d[, fuel := factor(cec_movement_fuel_labels[fuel], levels = cec_movement_fuel_levels_3)]
+  d[, cluster := factor(stringr::str_to_title(cluster), levels = c("North", "South"))]
+  net[, fuel := factor(cec_movement_fuel_labels[fuel], levels = cec_movement_fuel_levels_3)]
+  net[, cluster := factor(stringr::str_to_title(cluster), levels = c("North", "South"))]
+  net_label <- "Net out-of-state exports = (foreign + interstate exports) - (foreign + interstate imports)"
+
+  ggplot2::ggplot() +
+    ggplot2::geom_col(
+      data = d,
+      ggplot2::aes(x = year, y = volume_bbl / 1e6, fill = movement_type),
+      width = 0.8
+    ) +
+    ggplot2::geom_hline(yintercept = 0, color = "grey20", linewidth = 0.3) +
+    ggplot2::geom_line(
+      data = net,
+      ggplot2::aes(x = year, y = net_export_bbl / 1e6, linetype = net_label),
+      linewidth = 0.6,
+      color = "black"
+    ) +
+    ggplot2::geom_point(data = net, ggplot2::aes(x = year, y = net_export_bbl / 1e6), size = 1, color = "black") +
+    ggplot2::facet_grid(fuel ~ cluster, scales = "free_y") +
+    ggplot2::scale_x_continuous(breaks = seq(2008, 2024, 4)) +
+    ggplot2::scale_y_continuous(labels = scales::comma) +
+    ggplot2::scale_fill_manual(
+      values = c(
+        "Foreign" = "#257de0",
+        "Interstate" = "#f47230",
+        "Transfer with the other cluster" = "#00b894"
+      )
+    ) +
+    ggplot2::scale_linetype_manual(values = stats::setNames("solid", net_label)) +
+    ggplot2::labs(
+      title = "California refined product movements by cluster (CEC)",
+      subtitle = paste(
+        "Bars: above zero, flows into the cluster (imports, transfer in); below zero, flows out (exports, transfer out).",
+        "Line: net out-of-state exports (transfers excluded). Summed over the two clusters, this is the annual",
+        "statewide net exports that the model averages over export_years.",
+        "Diesel total = diesel + renewable diesel (RD) + biodiesel.",
+        sep = "\n"
+      ),
+      x = NULL,
+      y = "Million barrels per year",
+      fill = NULL,
+      linetype = NULL,
+      caption = "Source: CEC, 2026.11.11 Public_Consolidated_Imports_Exports (marine and pipeline; diesel also rail)."
+    ) +
+    ggplot2::guides(
+      fill = ggplot2::guide_legend(order = 1),
+      linetype = ggplot2::guide_legend(order = 2)
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "vertical",
+      legend.key.width = ggplot2::unit(1.2, "cm"),
+      plot.caption = ggplot2::element_text(hjust = 0)
+    )
+}
+
+# plot: annual interstate exports by pipeline line (old file) and in total (new
+# file) ----------------------------------------------------------------------------
+# Stacked bars: old file, pipeline lines + marine interstate exports (2007-2019).
+# Line: new-file interstate exports (2007-2025), which include pipeline exports
+# with no split by line.
+plot_cec_interstate_exports_by_line <- function(cec_interstate_exports_by_line) {
+  d <- data.table::copy(cec_interstate_exports_by_line)
+  d[, fuel := factor(cec_movement_fuel_labels[fuel], levels = cec_movement_fuel_levels_3)]
+  d[, cluster := factor(stringr::str_to_title(cluster), levels = c("North", "South"))]
+  bars <- d[file == "old"]
+  bars[, series := data.table::fifelse(series == "marine", "Other interstate exports (marine)", paste0("Pipeline: ", series))]
+  bar_levels <- c(
+    "Pipeline: Reno (North)",
+    "Pipeline: CalNEv P/L (West)",
+    "Pipeline: Phoenix (West)",
+    "Other interstate exports (marine)"
+  )
+  stopifnot(all(bars$series %chin% bar_levels))
+  bars[, series := factor(series, levels = bar_levels)]
+  line <- d[file == "new"]
+  line_label <- "Interstate exports, newer file (pipeline exports included, not split by line)"
+
+  ggplot2::ggplot() +
+    ggplot2::geom_col(
+      data = bars,
+      ggplot2::aes(x = year, y = volume_bbl / 1e6, fill = series),
+      width = 0.8
+    ) +
+    ggplot2::geom_line(
+      data = line,
+      ggplot2::aes(x = year, y = volume_bbl / 1e6, linetype = line_label),
+      linewidth = 0.6,
+      color = "black"
+    ) +
+    ggplot2::geom_point(data = line, ggplot2::aes(x = year, y = volume_bbl / 1e6), size = 1, color = "black") +
+    ggplot2::facet_grid(fuel ~ cluster, scales = "free_y") +
+    ggplot2::scale_x_continuous(breaks = seq(2008, 2024, 4)) +
+    ggplot2::scale_y_continuous(labels = scales::comma, expand = ggplot2::expansion(mult = c(0, 0.05))) +
+    ggplot2::scale_fill_manual(
+      values = c(
+        "Pipeline: Reno (North)" = "#257de0",
+        "Pipeline: CalNEv P/L (West)" = "#f47230",
+        "Pipeline: Phoenix (West)" = "#00b894",
+        "Other interstate exports (marine)" = "#f2a600"
+      )
+    ) +
+    ggplot2::scale_linetype_manual(values = stats::setNames("solid", line_label)) +
+    ggplot2::expand_limits(y = 0) +
+    ggplot2::labs(
+      title = "California interstate exports of refined products by pipeline line (CEC)",
+      subtitle = paste(
+        "Bars: older CEC file, 2007-2019: pipeline exports by line and marine interstate exports.",
+        "Line: newer CEC file, 2007-2025: interstate exports in total. Diesel total = diesel + renewable diesel (RD) + biodiesel.",
+        sep = "\n"
+      ),
+      x = NULL,
+      y = "Million barrels per year",
+      fill = NULL,
+      linetype = NULL,
+      caption = paste(
+        "Sources: bars, CEC Finished_Products_Movements (pipeline exports listed by line, marine exports listed separately);",
+        "line, CEC 2026.11.11 Public_Consolidated_Imports_Exports, which reports pipeline exports inside interstate exports.",
+        "Pipeline line names are the older file's row labels; in that file the gasoline South rows are labeled \"... Adjusted\".",
+        sep = "\n"
+      )
+    ) +
+    ggplot2::guides(
+      fill = ggplot2::guide_legend(order = 1, nrow = 2),
+      linetype = ggplot2::guide_legend(order = 2)
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "vertical",
+      legend.key.width = ggplot2::unit(1.2, "cm"),
+      plot.caption = ggplot2::element_text(hjust = 0)
+    )
+}
+
+# plot: annual north-south transfers by fuel ----------------------------------------
+# North to South, South to North, and net = North to South - South to North.
+plot_cec_cluster_transfers <- function(cec_movements_cluster) {
+  d <- cec_movements_cluster[movement_type == "other_cluster" & cluster == "north"]
+  d <- d[, .(
+    year,
+    fuel,
+    series = data.table::fifelse(direction == "out", "North to South", "South to North"),
+    volume_bbl
+  )]
+  net <- data.table::dcast(d, year + fuel ~ series, value.var = "volume_bbl")
+  net <- net[, .(
+    year,
+    fuel,
+    series = "Net (North to South - South to North)",
+    volume_bbl = `North to South` - `South to North`
+  )]
+  d <- data.table::rbindlist(list(d, net), use.names = TRUE)
+  series_levels <- c("North to South", "South to North", "Net (North to South - South to North)")
+  d[, series := factor(series, levels = series_levels)]
+  d[, fuel := factor(cec_movement_fuel_labels[fuel], levels = cec_movement_fuel_levels_3)]
+
+  ggplot2::ggplot(d, ggplot2::aes(x = year, y = volume_bbl / 1e6, color = series)) +
+    ggplot2::geom_hline(yintercept = 0, color = "grey20", linewidth = 0.3) +
+    ggplot2::geom_line(linewidth = 0.6) +
+    ggplot2::geom_point(size = 1) +
+    ggplot2::facet_wrap(~fuel, nrow = 1) +
+    ggplot2::scale_x_continuous(breaks = seq(2008, 2024, 4)) +
+    ggplot2::scale_y_continuous(labels = scales::comma) +
+    ggplot2::scale_color_manual(values = stats::setNames(c("#257de0", "#f47230", "black"), series_levels)) +
+    ggplot2::labs(
+      title = "Transfers between California's north and south clusters (CEC)",
+      subtitle = paste(
+        "Net = North to South - South to North; above zero, more moved from north to south than from south to north.",
+        "Diesel total = diesel + renewable diesel (RD) + biodiesel.",
+        sep = "\n"
+      ),
+      x = NULL,
+      y = "Million barrels per year",
+      color = NULL,
+      caption = "Source: CEC, 2026.11.11 Public_Consolidated_Imports_Exports (marine and pipeline; diesel also rail)."
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      plot.caption = ggplot2::element_text(hjust = 0)
+    )
+}

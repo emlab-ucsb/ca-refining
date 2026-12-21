@@ -1077,6 +1077,14 @@ list(
     command = get_state_cec_movements(cec_movements_annual)
   ),
   tar_target(
+    name = cec_movements_cluster,
+    command = get_annual_cec_cluster_movements(dt_fpm_2026)
+  ),
+  tar_target(
+    name = cec_interstate_exports_by_line,
+    command = get_annual_cec_interstate_exports_by_line(dt_fpm, dt_fpm_2026)
+  ),
+  tar_target(
     name = cdtfa_annual,
     command = get_cdtfa_annual(raw_cdtfa_gasoline, raw_cdtfa_diesel)
   ),
@@ -3935,6 +3943,87 @@ list(
       "cec_movements_state",
       width = 9,
       height = 8,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  # flows into and out of each cluster (incl. north-south transfers) and
+  # interstate exports by pipeline line: processed tables saved to the data
+  # folder, as above
+  tar_target(
+    name = save_cec_movements_cluster,
+    command = simple_fwrite_repo(
+      cec_movements_cluster,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_cluster.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_cluster,
+    command = plot_cec_cluster_movements(cec_movements_cluster)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_cluster,
+    command = simple_ggsave_repo(
+      fig_cec_movements_cluster,
+      NULL,
+      "cec_movements_cluster",
+      width = 9,
+      height = 9,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_cec_interstate_exports_by_line,
+    command = simple_fwrite_repo(
+      cec_interstate_exports_by_line,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_interstate_exports_by_line.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_interstate_exports_by_line,
+    command = plot_cec_interstate_exports_by_line(cec_interstate_exports_by_line)
+  ),
+  tar_target(
+    name = save_fig_cec_interstate_exports_by_line,
+    command = simple_ggsave_repo(
+      fig_cec_interstate_exports_by_line,
+      NULL,
+      "cec_interstate_exports_by_line",
+      width = 9,
+      height = 9,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_transfers,
+    command = plot_cec_cluster_transfers(cec_movements_cluster)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_transfers,
+    command = simple_ggsave_repo(
+      fig_cec_movements_transfers,
+      NULL,
+      "cec_movements_transfers",
+      width = 10,
+      height = 4.5,
       dpi = 300,
       save_path = save_path,
       file_type = "figure",
