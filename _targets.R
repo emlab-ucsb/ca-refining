@@ -4099,6 +4099,32 @@ list(
     ),
     format = "file"
   ),
+  # crude oil input to refineries by cluster, complete years (figure only;
+  # R/data-processing/fuel_watch_2026.R; always the newest Fuel Watch data)
+  tar_target(
+    name = fw_annual_crude_input,
+    command = get_fw_annual_crude_input(dt_fw_2026)
+  ),
+  tar_target(
+    name = fig_fw_annual_crude_input,
+    command = plot_fw_annual_crude_input(fw_annual_crude_input)
+  ),
+  tar_target(
+    name = save_fig_fw_annual_crude_input,
+    command = simple_ggsave_repo(
+      fig_fw_annual_crude_input,
+      NULL,
+      "fw_crude_input_annual",
+      width = 9,
+      height = 5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-watch"
+    ),
+    format = "file"
+  ),
   ## CEC demand forecast with the balance and CDTFA as history (figure only; the
   ## model's 2020-2024 demand is still the placeholder)
   tar_target(

@@ -142,3 +142,52 @@ get_fuel_watch_2026 <- function(raw_fuel_watch_2026, start_year = 2014L) {
   out <- out[, .(stock_flow, category, sub_cat, region, date, year, thous_barrels, source)]
   out[]
 }
+
+# annual crude oil input to refineries by cluster ----------------------------------
+# Fuel Watch "Refinery Input" of crude oil (crude refined, not crude produced),
+# complete calendar years only (52+ weeks in both clusters), thousand bbl -> bbl.
+# Always the newest Fuel Watch data, whatever fuel_watch_data is set to.
+get_fw_annual_crude_input <- function(dt_fw_2026) {
+  crude <- dt_fw_2026[stock_flow == "Refinery Input" & category == "Crude Oil"]
+  complete_years <- get_fw_complete_years(crude)
+  crude <- crude[year %in% complete_years]
+  annual <- crude[, .(crude_bbl = sum(thous_barrels) * 1e3), by = .(year, region)]
+  data.table::setorder(annual, year, region)
+  annual[]
+}
+
+# plot: annual crude input by cluster, stacked, statewide total labeled
+plot_fw_annual_crude_input <- function(fw_annual_crude_input) {
+  d <- data.table::copy(fw_annual_crude_input)
+  d[, region := factor(region, levels = c("South", "North"))]
+  tot <- d[, .(crude_bbl = sum(crude_bbl)), by = year]
+
+  ggplot2::ggplot(d, ggplot2::aes(x = year, y = crude_bbl / 1e6)) +
+    ggplot2::geom_col(ggplot2::aes(fill = region), width = 0.8) +
+    ggplot2::geom_text(
+      data = tot,
+      ggplot2::aes(label = round(crude_bbl / 1e6)),
+      vjust = -0.4,
+      size = 3
+    ) +
+    ggplot2::scale_x_continuous(breaks = seq(min(d$year), max(d$year), 1)) +
+    ggplot2::scale_y_continuous(labels = scales::comma, expand = ggplot2::expansion(mult = c(0, 0.06))) +
+    # cluster colors as in the movements figures
+    ggplot2::scale_fill_manual(values = c("North" = "#3B8C7E", "South" = "#E0A458"), breaks = c("North", "South")) +
+    ggplot2::labs(
+      title = "Crude oil input to California refineries by cluster (CEC Weekly Fuels Watch)",
+      subtitle = "Labels: statewide total.",
+      x = NULL,
+      y = "Million barrels per year",
+      fill = "Cluster",
+      caption = paste0(
+        "Source: CEC Weekly Fuels Watch (WFW_Data_Web_ADA.xlsx), Refinery Input, Crude Oil, summed over weeks. ",
+        "Complete calendar years only (", min(d$year), "-", max(d$year), ")."
+      )
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      plot.caption = ggplot2::element_text(hjust = 0)
+    )
+}
