@@ -101,9 +101,9 @@ read_cec_consumption_summary <- function(file) {
 
   # columns used, with a check that each header is what we expect
   cols <- data.table::data.table(
-    col = c(1, 2, 7, 15, 16, 18),
-    name = c("year", "finished_gasoline", "finished_diesel", "commercial_jet", "military_jet", "aviation_gasoline"),
-    header_pattern = c("^Year", "Finished Gasoline", "Finished Diesel Fuel", "Commercial9 Jet", "Military10 Jet", "Aviation11 Gasoline")
+    col = c(1, 2, 7, 9, 15, 16, 18),
+    name = c("year", "finished_gasoline", "finished_diesel", "dyed_diesel", "commercial_jet", "military_jet", "aviation_gasoline"),
+    header_pattern = c("^Year", "Finished Gasoline", "Finished Diesel Fuel", "^Dyed Diesel6", "Commercial9 Jet", "Military10 Jet", "Aviation11 Gasoline")
   )
   stopifnot(all(mapply(grepl, cols$header_pattern, headers[cols$col])))
   out <- dat[, cols$col, with = FALSE]

@@ -3979,7 +3979,7 @@ list(
   # (R/data-processing/fuel_balance.R; always the newest Fuel Watch and movements data)
   tar_target(
     name = fuel_balance,
-    command = get_fuel_balance(dt_fw_2026, cec_movements_state, cdtfa_annual, carbob_factor)
+    command = get_fuel_balance(dt_fw_2026, cec_movements_state, cdtfa_annual, raw_cec_consumption_summary, carbob_factor)
   ),
   tar_target(
     name = save_fuel_balance,
