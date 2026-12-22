@@ -191,3 +191,73 @@ plot_fw_annual_crude_input <- function(fw_annual_crude_input) {
       plot.caption = ggplot2::element_text(hjust = 0)
     )
 }
+
+# crude input implied by refinery production (energy balance, alpha) ---------------
+# For each cluster and complete year: reported crude input vs the crude implied by
+# Fuel Watch production of gasoline, diesel and jet with the model's energy-balance
+# equation (module.R): crude = (gasoline x ei_gasoline + diesel x ei_diesel +
+# jet x ei_jet) / (ei_crude - alpha). alpha is the model's coef by cluster
+# (crude_refined_region), so it follows fuel_watch_data; products and crude input
+# are always the newest Fuel Watch data (same years as fw_annual_crude_input).
+# Gasoline is adjusted as in the model (reformulated x 0.9).
+get_fw_alpha_implied_crude <- function(dt_fw_2026, crude_refined_region, crude_refined_week,
+                                       ei_crude, ei_gasoline, ei_diesel, ei_jet) {
+  prod_week <- calculate_weekly_refined_products(dt_fw_2026)
+  cw <- calculate_weekly_refined_crude(dt_fw_2026, prod_week, ei_crude, ei_gasoline, ei_diesel, ei_jet)
+  cw <- cw[year %in% get_fw_complete_years(cw)]
+  annual <- cw[, lapply(.SD, sum, na.rm = TRUE),
+    by = .(year, region),
+    .SDcols = c("crude_bbl", "gasoline", "diesel", "jet")
+  ]
+  annual <- merge(annual, crude_refined_region[, .(region, coef)], by = "region")
+  annual[, implied_crude_bbl := (gasoline * ei_gasoline + diesel * ei_diesel + jet * ei_jet) / (ei_crude - coef)]
+  annual[, pct_diff := 100 * (implied_crude_bbl / crude_bbl - 1)]
+  # weeks alpha was estimated from (all weeks of the Fuel Watch data the model uses)
+  annual[, alpha_weeks := paste(format(range(crude_refined_week$date), "%Y-%m"), collapse = " to ")]
+  data.table::setorder(annual, region, year)
+  annual[]
+}
+
+# plot: reported vs implied crude input, North, South and statewide
+plot_fw_alpha_implied_crude <- function(fw_alpha_implied_crude) {
+  d <- data.table::copy(fw_alpha_implied_crude)
+  state <- d[, .(crude_bbl = sum(crude_bbl), implied_crude_bbl = sum(implied_crude_bbl)), by = year]
+  state[, region := "Statewide"]
+  d <- rbind(d[, .(year, region, crude_bbl, implied_crude_bbl)], state[, .(year, region, crude_bbl, implied_crude_bbl)])
+  d[, region := factor(region, levels = c("North", "South", "Statewide"))]
+  alpha <- unique(fw_alpha_implied_crude[, .(region, coef)])
+  alpha_text <- paste0(alpha$region, " ", sprintf("%.3f", alpha$coef), collapse = ", ")
+
+  ggplot2::ggplot(d, ggplot2::aes(x = year)) +
+    ggplot2::geom_col(ggplot2::aes(y = crude_bbl / 1e6, fill = "Reported crude input"), width = 0.8) +
+    ggplot2::geom_line(ggplot2::aes(y = implied_crude_bbl / 1e6, color = "Implied by refinery production (energy balance)"), linewidth = 0.7) +
+    ggplot2::geom_point(ggplot2::aes(y = implied_crude_bbl / 1e6, color = "Implied by refinery production (energy balance)"), size = 1.5) +
+    ggplot2::facet_wrap(~region, nrow = 1) +
+    ggplot2::scale_x_continuous(breaks = seq(2014, max(d$year), 2)) +
+    ggplot2::scale_y_continuous(labels = scales::comma, expand = ggplot2::expansion(mult = c(0, 0.05))) +
+    ggplot2::scale_fill_manual(values = c("Reported crude input" = "grey75")) +
+    ggplot2::scale_color_manual(values = c("Implied by refinery production (energy balance)" = "black")) +
+    ggplot2::labs(
+      title = "Crude oil input to California refineries: reported vs implied by refinery production",
+      subtitle = paste(
+        "Implied crude = (gasoline x ei_gasoline + diesel x ei_diesel + jet x ei_jet) / (ei_crude - alpha),",
+        "the equation the model uses to convert fuel volumes to crude."
+      ),
+      x = NULL,
+      y = "Million barrels per year",
+      fill = NULL,
+      color = NULL,
+      caption = paste0(
+        "Source: CEC Weekly Fuels Watch (WFW_Data_Web_ADA.xlsx): Refinery Input (crude oil) and Refinery Production ",
+        "(motor gasoline, reformulated x 0.9; distillates; jet fuel), complete calendar years only.\n",
+        "alpha (by cluster, as in the model): ", alpha_text, "; estimated from all weeks of the Fuel Watch data the model uses (",
+        unique(fw_alpha_implied_crude$alpha_weeks), ").\n",
+        "Statewide = North + South."
+      )
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      plot.caption = ggplot2::element_text(hjust = 0)
+    )
+}

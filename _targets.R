@@ -4125,6 +4125,40 @@ list(
     ),
     format = "file"
   ),
+  # reported crude input vs crude implied by refinery production with the model's
+  # energy-balance equation and alpha (figure only; R/data-processing/fuel_watch_2026.R)
+  tar_target(
+    name = fw_alpha_implied_crude,
+    command = get_fw_alpha_implied_crude(
+      dt_fw_2026,
+      crude_refined_region,
+      crude_refined_week,
+      ei_crude,
+      ei_gasoline,
+      ei_diesel,
+      ei_jet
+    )
+  ),
+  tar_target(
+    name = fig_fw_alpha_implied_crude,
+    command = plot_fw_alpha_implied_crude(fw_alpha_implied_crude)
+  ),
+  tar_target(
+    name = save_fig_fw_alpha_implied_crude,
+    command = simple_ggsave_repo(
+      fig_fw_alpha_implied_crude,
+      NULL,
+      "fw_alpha_implied_crude",
+      width = 11,
+      height = 5.5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-watch"
+    ),
+    format = "file"
+  ),
   ## CEC demand forecast with the balance and CDTFA as history (figure only; the
   ## model's 2020-2024 demand is still the placeholder)
   tar_target(
