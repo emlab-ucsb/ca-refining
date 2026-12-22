@@ -1,7 +1,7 @@
 ## Prep CEC 2025 IEPR transportation fuel demand forecast (ERL revision; not in targets)
 ## ------------------------------------------------------------------------------
-## Reviewer 2 asked for a more realistic fuel demand trajectory than Brown et al.
-## (2021). This script tidies the CEC 2025 IEPR fuel demand forecast so it can be
+## ERL revision: compare the fuel demand trajectory from Brown et al. (2021) with a
+## more recent forecast. This script tidies the CEC 2025 IEPR fuel demand forecast so it can be
 ## compared with the demand used in the paper (see
 ## before-targets/exploratory/plot_cec_demand_comparison.R).
 ##

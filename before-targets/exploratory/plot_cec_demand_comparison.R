@@ -1,8 +1,8 @@
 ## Compare CEC 2025 IEPR fuel demand forecast with the demand used in the paper
 ## (ERL revision; not in targets)
 ## ------------------------------------------------------------------------------
-## Reviewer 2 asked for a more realistic fuel demand trajectory than Brown et al.
-## (2021). These plots compare the CEC 2025 IEPR forecast (four scenarios) with the
+## ERL revision: compare the fuel demand trajectory from Brown et al. (2021) with a
+## more recent forecast. These plots compare the CEC 2025 IEPR forecast (four scenarios) with the
 ## two demand scenarios in the paper (Figure 2 A/B), before deciding which CEC
 ## scenarios to use.
 ##
@@ -45,11 +45,11 @@ rev_path <- file.path(dirname(data_path), "revision-data")
 fig_path <- file.path(rev_path, "figures")
 dir.create(fig_path, showWarnings = FALSE)
 
-## assumptions (from Tracey's Nov 10 2026 project notes, meeting with Ranjit) --------
+## assumptions (from the Nov 10 2026 project notes) --------
 ## 1. CEC "Gasoline" is gallons of retail gasoline (10% ethanol), so the volume that
 ##    refineries supply (CARBOB) is about 90% of it. For now 0.9 is applied to every
 ##    CEC gasoline vehicle type, including Aviation (aviation gasoline) and Off-Road.
-##    Ranjit is asking CEC which categories it should apply to, since aviation
+##    Which categories it should apply to is an open question for CEC, since aviation
 ##    gasoline should not contain ethanol. The same factor is applied to CDTFA
 ##    taxable gasoline (which includes aviation gasoline). Paper gasoline is not adjusted.
 carbob_factor <- 0.9
@@ -60,7 +60,7 @@ drop_fuels <- "E85"
 ## Open questions sent to CEC (same notes): whether CEC jet fuel includes interstate
 ## and military aviation, and how renewable diesel, renewable gasoline and SAF are
 ## treated (the forecast has no separate categories for them).
-## Off-road: Tracey asked for versions with and without CEC Off-Road vehicles.
+## Off-road: versions with and without CEC Off-Road vehicles.
 
 notes_common <- paste(
   "CEC gasoline x 0.9 (retail gasoline to CARBOB), applied to all CEC gasoline incl. aviation gasoline (and off-road gasoline when",
