@@ -34,14 +34,14 @@ safe_write_file <- function(data, save_path, subdir, filename) {
 #' Extracts and processes health gaps data used by multiple plot functions
 #' @param health_grp Raw health group data
 #' @return Processed health gaps data with scenarios and BAU baseline
-process_health_gaps_data <- function(health_grp) {
+process_health_gaps_data <- function(health_grp, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   gaps_df <- copy(health_grp)
 
   ## change scenario names, factor
   gaps_df[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -72,7 +72,7 @@ process_health_gaps_data <- function(health_grp) {
 #' Extracts and processes labor gaps data used by multiple plot functions
 #' @param ref_labor_demog_yr Raw labor demographic data
 #' @return Processed labor gaps data with scenarios and employment gaps
-process_labor_gaps_data <- function(ref_labor_demog_yr) {
+process_labor_gaps_data <- function(ref_labor_demog_yr, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   l_gaps_df <- copy(ref_labor_demog_yr)
   l_gaps_df <- l_gaps_df[oil_price_scenario == "reference case", ]
 
@@ -80,7 +80,7 @@ process_labor_gaps_data <- function(ref_labor_demog_yr) {
   l_gaps_df[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  l_gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  l_gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   l_gaps_df[, scenario_title := scenario]
@@ -100,31 +100,33 @@ process_labor_gaps_data <- function(ref_labor_demog_yr) {
     scenario_title := str_replace(scenario_title, "historic", "historical")
   ]
 
-  ## factor scenario
+  ## factor scenario (same order as scenario_title)
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "Low C. demand - historical production",
-      "BAU demand - low exports",
-      "Low C. demand - low exports"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   l_gaps_df$scenario_title <- factor(
     l_gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
   ## calculate gaps (BAU - scenario)
-  l_bau_gaps_df <- l_gaps_df[scenario == "BAU demand - historical production"]
+  l_bau_gaps_df <- l_gaps_df[scenario == paste0(dem_slot_labels[["BAU"]], " - historical production")]
   l_bau_gaps_df <- l_bau_gaps_df[, c(
     "product_scenario",
     "year",
@@ -209,7 +211,8 @@ plot_npv_labor_oilpx <- function(
   state_ghg_output,
   dt_ghg_2019,
   annual_all_impacts_labor,
-  variant = "base"
+  variant = "base",
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   # Ensure output directories exist
   fig_csv_dir <- file.path(save_path, "results", "figures", "extra")
@@ -433,18 +436,18 @@ plot_npv_labor_oilpx <- function(
   plot_df_labor[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_labor[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_labor[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   plot_df_labor$scenario <- factor(
     plot_df_labor$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -530,10 +533,10 @@ plot_npv_labor_oilpx <- function(
   )
 
   refin_labs <- c(
-    "LC1 low exports" = "Low demand, low exports",
-    "LC1 historical exports" = "Low demand, historical exports",
-    "BAU low exports" = "BAU demand, low exports",
-    "BAU historical exports" = "BAU demand, historical exports"
+    "LC1 low exports" = paste0(dem_slot_labels[["LC1"]], ", low exports"),
+    "LC1 historical exports" = paste0(dem_slot_labels[["LC1"]], ", historical exports"),
+    "BAU low exports" = paste0(dem_slot_labels[["BAU"]], ", low exports"),
+    "BAU historical exports" = paste0(dem_slot_labels[["BAU"]], ", historical exports")
   )
 
   ## figs - make each separately
@@ -787,7 +790,10 @@ plot_npv_health_labor <- function(
   refining_mortality,
   state_ghg_output,
   dt_ghg_2019,
-  annual_all_impacts_labor
+  annual_all_impacts_labor,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-3"
 ) {
   npv_df <- refining_mortality %>% as.data.table()
 
@@ -1091,7 +1097,7 @@ plot_npv_health_labor <- function(
   plot_df_health[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_health[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_health[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -1100,12 +1106,12 @@ plot_npv_health_labor <- function(
   plot_df_health$scenario <- factor(
     plot_df_health$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -1165,7 +1171,7 @@ plot_npv_health_labor <- function(
   plot_df_labor[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_labor[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_labor[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -1174,12 +1180,12 @@ plot_npv_health_labor <- function(
   plot_df_labor$scenario <- factor(
     plot_df_labor$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -1242,10 +1248,10 @@ plot_npv_health_labor <- function(
   )
 
   refin_labs <- c(
-    "LC1 low exports" = "Low demand, low exports",
-    "LC1 historical exports" = "Low demand, historical exports",
-    "BAU low exports" = "BAU demand, low exports",
-    "BAU historical exports" = "BAU demand, historical exports"
+    "LC1 low exports" = paste0(dem_slot_labels[["LC1"]], ", low exports"),
+    "LC1 historical exports" = paste0(dem_slot_labels[["LC1"]], ", historical exports"),
+    "BAU low exports" = paste0(dem_slot_labels[["BAU"]], ", low exports"),
+    "BAU historical exports" = paste0(dem_slot_labels[["BAU"]], ", historical exports")
   )
 
   ## refactor
@@ -1607,7 +1613,7 @@ plot_npv_health_labor <- function(
 
   ## save legends
   # Create legends directory if it doesn't exist
-  legends_dir <- file.path(save_path, "results", "figures", "figure-3")
+  legends_dir <- file.path(save_path, "results", "figures", if (is.null(fig_folder)) "figure-3" else fig_folder)
   if (!dir.exists(legends_dir)) {
     dir.create(legends_dir, recursive = TRUE, showWarnings = FALSE)
   }
@@ -1615,7 +1621,7 @@ plot_npv_health_labor <- function(
   ggsave(
     plot = low_legend,
     device = "pdf",
-    filename = "fig3_low_legend.pdf",
+    filename = paste0("fig3_low_legend", file_suffix, ".pdf"),
     path = legends_dir,
     dpi = 600
   )
@@ -1683,7 +1689,7 @@ plot_npv_health_labor <- function(
   ggsave(
     plot = high_legend,
     device = "pdf",
-    filename = "fig3_high_legend.pdf",
+    filename = paste0("fig3_high_legend", file_suffix, ".pdf"),
     path = legends_dir,
     dpi = 600
   )
@@ -1908,7 +1914,8 @@ plot_npv_health_labor_ref <- function(
   refining_mortality,
   state_ghg_output,
   dt_ghg_2019,
-  annual_all_impacts_labor
+  annual_all_impacts_labor,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   npv_df <- refining_mortality %>% as.data.table()
 
@@ -2212,7 +2219,7 @@ plot_npv_health_labor_ref <- function(
   plot_df_health[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_health[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_health[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -2221,12 +2228,12 @@ plot_npv_health_labor_ref <- function(
   plot_df_health$scenario <- factor(
     plot_df_health$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -2294,7 +2301,7 @@ plot_npv_health_labor_ref <- function(
   plot_df_labor[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_labor[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_labor[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -2303,12 +2310,12 @@ plot_npv_health_labor_ref <- function(
   plot_df_labor$scenario <- factor(
     plot_df_labor$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -2373,10 +2380,10 @@ plot_npv_health_labor_ref <- function(
   )
 
   refin_labs <- c(
-    "LC1 low exports" = "Low demand, low exports",
-    "LC1 historical exports" = "Low demand, historical exports",
-    "BAU low exports" = "BAU demand, low exports",
-    "BAU historical exports" = "BAU demand, historical exports"
+    "LC1 low exports" = paste0(dem_slot_labels[["LC1"]], ", low exports"),
+    "LC1 historical exports" = paste0(dem_slot_labels[["LC1"]], ", historical exports"),
+    "BAU low exports" = paste0(dem_slot_labels[["BAU"]], ", low exports"),
+    "BAU historical exports" = paste0(dem_slot_labels[["BAU"]], ", historical exports")
   )
 
   ## refactor
@@ -2913,7 +2920,8 @@ plot_npv_health_labor_annual_vsl <- function(
   refining_mortality,
   state_ghg_output,
   dt_ghg_2019,
-  annual_all_impacts_labor
+  annual_all_impacts_labor,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   npv_df <- refining_mortality %>% as.data.table()
 
@@ -3217,7 +3225,7 @@ plot_npv_health_labor_annual_vsl <- function(
   plot_df_health[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_health[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_health[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -3226,12 +3234,12 @@ plot_npv_health_labor_annual_vsl <- function(
   plot_df_health$scenario <- factor(
     plot_df_health$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -3301,7 +3309,7 @@ plot_npv_health_labor_annual_vsl <- function(
   plot_df_labor[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_labor[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_labor[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -3310,12 +3318,12 @@ plot_npv_health_labor_annual_vsl <- function(
   plot_df_labor$scenario <- factor(
     plot_df_labor$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -3380,10 +3388,10 @@ plot_npv_health_labor_annual_vsl <- function(
   )
 
   refin_labs <- c(
-    "LC1 low exports" = "Low demand, low exports",
-    "LC1 historical exports" = "Low demand, historical exports",
-    "BAU low exports" = "BAU demand, low exports",
-    "BAU historical exports" = "BAU demand, historical exports"
+    "LC1 low exports" = paste0(dem_slot_labels[["LC1"]], ", low exports"),
+    "LC1 historical exports" = paste0(dem_slot_labels[["LC1"]], ", historical exports"),
+    "BAU low exports" = paste0(dem_slot_labels[["BAU"]], ", low exports"),
+    "BAU historical exports" = paste0(dem_slot_labels[["BAU"]], ", historical exports")
   )
 
   ## refactor
@@ -3921,7 +3929,8 @@ plot_npv_health_labor_non_age_vsl <- function(
   refining_mortality,
   state_ghg_output,
   dt_ghg_2019,
-  annual_all_impacts_labor
+  annual_all_impacts_labor,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   npv_df <- refining_mortality %>% as.data.table()
 
@@ -4225,7 +4234,7 @@ plot_npv_health_labor_non_age_vsl <- function(
   plot_df_health[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_health[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_health[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -4234,12 +4243,12 @@ plot_npv_health_labor_non_age_vsl <- function(
   plot_df_health$scenario <- factor(
     plot_df_health$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -4309,7 +4318,7 @@ plot_npv_health_labor_non_age_vsl <- function(
   plot_df_labor[,
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
-  plot_df_labor[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_labor[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
@@ -4318,12 +4327,12 @@ plot_npv_health_labor_non_age_vsl <- function(
   plot_df_labor$scenario <- factor(
     plot_df_labor$scenario,
     levels = c(
-      "BAU demand - historic production",
-      "BAU demand - historic exports",
-      "BAU demand - low exports",
-      "Low demand - historic exports",
-      "Low demand - low exports",
-      "Low demand - historic production"
+      paste0(dem_slot_labels[["BAU"]], " - historic production"),
+      paste0(dem_slot_labels[["BAU"]], " - historic exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historic production")
     )
   )
 
@@ -4388,10 +4397,10 @@ plot_npv_health_labor_non_age_vsl <- function(
   )
 
   refin_labs <- c(
-    "LC1 low exports" = "Low demand, low exports",
-    "LC1 historical exports" = "Low demand, historical exports",
-    "BAU low exports" = "BAU demand, low exports",
-    "BAU historical exports" = "BAU demand, historical exports"
+    "LC1 low exports" = paste0(dem_slot_labels[["LC1"]], ", low exports"),
+    "LC1 historical exports" = paste0(dem_slot_labels[["LC1"]], ", historical exports"),
+    "BAU low exports" = paste0(dem_slot_labels[["BAU"]], ", low exports"),
+    "BAU historical exports" = paste0(dem_slot_labels[["BAU"]], ", historical exports")
   )
 
   ## refactor
@@ -4956,7 +4965,7 @@ calc_county_pm25 <- function(
 }
 
 
-plot_health_levels <- function(main_path, save_path, health_grp) {
+plot_health_levels <- function(main_path, save_path, health_grp, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   fig2_df <- copy(health_grp)
 
   ## change scenario names, factor
@@ -4964,7 +4973,7 @@ plot_health_levels <- function(main_path, save_path, health_grp) {
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # fig2_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  fig2_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  fig2_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   fig2_df[, scenario_title := str_replace(scenario, " - ", "\n")]
@@ -4987,12 +4996,12 @@ plot_health_levels <- function(main_path, save_path, health_grp) {
   fig2_df$scenario_title <- factor(
     fig2_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -5000,12 +5009,12 @@ plot_health_levels <- function(main_path, save_path, health_grp) {
   fig2_df$scenario <- factor(
     fig2_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
@@ -5234,7 +5243,8 @@ plot_health_levels_pc <- function(
   save_path,
   health_grp,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   mort_pc_df <- copy(health_grp)
 
@@ -5271,7 +5281,7 @@ plot_health_levels_pc <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # fig2_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  mort_pc_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  mort_pc_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   mort_pc_df[, scenario_title := str_replace(scenario, " - ", "\n")]
@@ -5294,12 +5304,12 @@ plot_health_levels_pc <- function(
   mort_pc_df$scenario_title <- factor(
     mort_pc_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -5307,12 +5317,12 @@ plot_health_levels_pc <- function(
   mort_pc_df$scenario <- factor(
     mort_pc_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
@@ -5537,7 +5547,7 @@ plot_health_levels_pc <- function(
 }
 
 
-plot_health_levels_pm25 <- function(main_path, save_path, health_grp) {
+plot_health_levels_pm25 <- function(main_path, save_path, health_grp, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   fig2_df <- copy(health_grp)
 
   ## change scenario names, factor
@@ -5545,7 +5555,7 @@ plot_health_levels_pm25 <- function(main_path, save_path, health_grp) {
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # fig2_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  fig2_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  fig2_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   fig2_df[, scenario_title := str_replace(scenario, " - ", "\n")]
@@ -5568,12 +5578,12 @@ plot_health_levels_pm25 <- function(main_path, save_path, health_grp) {
   fig2_df$scenario_title <- factor(
     fig2_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -5581,12 +5591,12 @@ plot_health_levels_pm25 <- function(main_path, save_path, health_grp) {
   fig2_df$scenario <- factor(
     fig2_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
@@ -5822,7 +5832,7 @@ plot_health_levels_pm25 <- function(main_path, save_path, health_grp) {
 }
 
 
-plot_health_levels_gaps <- function(main_path, save_path, health_grp) {
+plot_health_levels_gaps <- function(main_path, save_path, health_grp, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   gaps_df <- copy(health_grp)
 
   ## change scenario names, factor
@@ -5830,7 +5840,7 @@ plot_health_levels_gaps <- function(main_path, save_path, health_grp) {
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -5873,24 +5883,24 @@ plot_health_levels_gaps <- function(main_path, save_path, health_grp) {
   gaps_df$scenario <- factor(
     gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   gaps_df$scenario_title <- factor(
     gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -6116,7 +6126,8 @@ plot_health_levels_gaps_pmil <- function(
   save_path,
   health_grp,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   ## calc 2020 pop by demographic
   pop_2020 <- refining_mortality %>%
@@ -6143,7 +6154,7 @@ plot_health_levels_gaps_pmil <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -6198,24 +6209,24 @@ plot_health_levels_gaps_pmil <- function(
   gaps_df$scenario <- factor(
     gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   gaps_df$scenario_title <- factor(
     gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -6430,7 +6441,7 @@ plot_health_levels_gaps_pmil <- function(
 
 ## plot health pm2.5 gaps
 
-plot_health_levels_gaps_pm25 <- function(main_path, save_path, health_grp) {
+plot_health_levels_gaps_pm25 <- function(main_path, save_path, health_grp, dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand")) {
   gaps_df <- copy(health_grp)
 
   ## change scenario names, factor
@@ -6438,7 +6449,7 @@ plot_health_levels_gaps_pm25 <- function(main_path, save_path, health_grp) {
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -6481,24 +6492,24 @@ plot_health_levels_gaps_pm25 <- function(main_path, save_path, health_grp) {
   gaps_df$scenario <- factor(
     gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   gaps_df$scenario_title <- factor(
     gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -6734,7 +6745,8 @@ plot_labor_levels <- function(
   save_path,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   # ## calc 2020 pop by demographic
   # pop_2020 <- refining_mortality %>%
@@ -6757,11 +6769,11 @@ plot_labor_levels <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # fig2_l_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  fig2_l_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  fig2_l_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## scenarios for filtering
   # remove_scen <- c('LC1 historic production', 'BAU low exports', 'LC1 historic exports')
-  remove_scen <- c("Low demand - historical production")
+  remove_scen <- c(paste0(dem_slot_labels[["LC1"]], " - historical production"))
 
   ## add scenario title
   fig2_l_df[, scenario_title := str_replace(scenario, " - ", "\n")]
@@ -6810,12 +6822,12 @@ plot_labor_levels <- function(
   fig2_l_df$scenario_title <- factor(
     fig2_l_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -6823,12 +6835,12 @@ plot_labor_levels <- function(
   fig2_l_df$scenario <- factor(
     fig2_l_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
@@ -7255,7 +7267,8 @@ plot_labor_levels_pmil <- function(
   save_path,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   ## calc 2020 pop by demographic
   pop_2020 <- refining_mortality %>%
@@ -7280,11 +7293,11 @@ plot_labor_levels_pmil <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # fig2_l_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  fig2_l_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  fig2_l_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## scenarios for filtering
   # remove_scen <- c('LC1 historic production', 'BAU low exports', 'LC1 historic exports')
-  remove_scen <- c("Low demand - historical production")
+  remove_scen <- c(paste0(dem_slot_labels[["LC1"]], " - historical production"))
 
   ## add scenario title
   fig2_l_df[, scenario_title := str_replace(scenario, " - ", "\n")]
@@ -7358,12 +7371,12 @@ plot_labor_levels_pmil <- function(
   fig2_l_df$scenario_title <- factor(
     fig2_l_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -7371,12 +7384,12 @@ plot_labor_levels_pmil <- function(
   fig2_l_df$scenario <- factor(
     fig2_l_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
@@ -7833,7 +7846,8 @@ plot_labor_levels_gaps <- function(
   save_path,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   # ## calc 2020 pop by demographic
   # pop_2020 <- refining_mortality %>%
@@ -7858,7 +7872,7 @@ plot_labor_levels_gaps <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  l_gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  l_gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   l_gaps_df[, scenario_title := scenario]
@@ -7879,31 +7893,31 @@ plot_labor_levels_gaps <- function(
 
   ## scenarios for filtering
   remove_scen <- c(
-    "Low demand - historical production",
-    "BAU demand - historical production"
+    paste0(dem_slot_labels[["LC1"]], " - historical production"),
+    paste0(dem_slot_labels[["BAU"]], " - historical production")
   )
 
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   l_gaps_df$scenario_title <- factor(
     l_gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -7916,7 +7930,7 @@ plot_labor_levels_gaps <- function(
   # ]
 
   ## calculate gaps (BAU - scenario)
-  l_bau_gaps_df <- l_gaps_df[scenario == "BAU demand - historical production"]
+  l_bau_gaps_df <- l_gaps_df[scenario == paste0(dem_slot_labels[["BAU"]], " - historical production")]
   l_bau_gaps_df <- l_bau_gaps_df[, c(
     "product_scenario",
     "year",
@@ -8331,7 +8345,8 @@ plot_labor_levels_gaps_pmil <- function(
   save_path,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   ## calc 2020 pop by demographic
   pop_2020 <- refining_mortality %>%
@@ -8357,7 +8372,7 @@ plot_labor_levels_gaps_pmil <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  l_gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  l_gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   l_gaps_df[, scenario_title := scenario]
@@ -8378,31 +8393,31 @@ plot_labor_levels_gaps_pmil <- function(
 
   ## scenarios for filtering
   remove_scen <- c(
-    "Low demand - historical production",
-    "BAU demand - historical production"
+    paste0(dem_slot_labels[["LC1"]], " - historical production"),
+    paste0(dem_slot_labels[["BAU"]], " - historical production")
   )
 
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   l_gaps_df$scenario_title <- factor(
     l_gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
   # ## sum for state
@@ -8431,7 +8446,7 @@ plot_labor_levels_gaps_pmil <- function(
   l_gaps_df <- l_gaps_df[oil_price_scenario == "reference case", ]
 
   ## calculate gaps (BAU - scenario)
-  l_bau_gaps_df <- l_gaps_df[scenario == "BAU demand - historical production"]
+  l_bau_gaps_df <- l_gaps_df[scenario == paste0(dem_slot_labels[["BAU"]], " - historical production")]
   l_bau_gaps_df <- l_bau_gaps_df[, c(
     "product_scenario",
     "year",
@@ -8845,7 +8860,8 @@ plot_hl_levels_df <- function(
   ref_mortality_demog,
   ref_labor_demog,
   state_ghg_output,
-  dt_ghg_2019
+  dt_ghg_2019,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   health_df <- copy(ref_mortality_demog)
 
@@ -9084,7 +9100,7 @@ plot_hl_levels_df <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # plot_df_long[, scenario := gsub('BAU', 'Reference', scenario)]
-  plot_df_long[, scenario := gsub("LC1.", "Low ", scenario)]
+  plot_df_long[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
   # plot_df_long[, short_scen := gsub('BAU', 'Reference', short_scen)]
   # plot_df_long[, short_scen := gsub('Low C.', 'Low carbon', short_scen)]
 
@@ -9103,18 +9119,18 @@ plot_hl_levels_df <- function(
   plot_df_long$scenario <- factor(
     plot_df_long$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   ## titles for plotting
   plot_df_long[,
-    demand_title := ifelse(demand_scenario == "BAU", "BAU demand", "Low demand")
+    demand_title := ifelse(demand_scenario == "BAU", dem_slot_labels[["BAU"]], dem_slot_labels[["LC1"]])
   ]
   plot_df_long[,
     scen_title := paste0(demand_title, "\n", str_to_sentence(refining_scenario))
@@ -9123,12 +9139,12 @@ plot_hl_levels_df <- function(
   plot_df_long$scen_title <- factor(
     plot_df_long$scen_title,
     levels = c(
-      "BAU demand\nHistorical production",
-      "BAU demand\nHistorical exports",
-      "BAU demand\nLow exports",
-      "Low demand\nHistorical exports",
-      "Low demand\nLow exports",
-      "Low demand\nHistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nHistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nHistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nLow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nHistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nLow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nHistorical production")
     )
   )
 
@@ -9691,7 +9707,10 @@ plot_hl_levels_pc <- function(
   refining_mortality,
   pop_ratios,
   main_path,
-  save_path
+  save_path,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-5"
 ) {
   ## copy npv results
   plot_df_long <- copy(demographic_npv_df)
@@ -9742,12 +9761,12 @@ plot_hl_levels_pc <- function(
   plot_df_long$scen_title_adj <- factor(
     plot_df_long$scen_title_adj,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
   
@@ -10441,13 +10460,13 @@ plot_hl_levels_pc <- function(
   simple_ggsave_repo(
     plot = hl_pc_plot_grid_nl_2020ppx,
     folder_path = NULL,
-    filename = "demographic_npv_pc_fig_2020ppx",
+    filename = paste0("demographic_npv_pc_fig_2020ppx", file_suffix),
     width = 11,
     height = 12,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "figure-5"
+    figure_number = if (is.null(fig_folder)) "figure-5" else fig_folder
   )
 
   ## all together now
@@ -11781,7 +11800,8 @@ fig4_hl <- function(
   health_grp,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand") # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
 ) {
   gaps_df <- copy(health_grp)
 
@@ -11790,7 +11810,7 @@ fig4_hl <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -11834,24 +11854,24 @@ fig4_hl <- function(
   gaps_df$scenario <- factor(
     gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   gaps_df$scenario_title <- factor(
     gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -12043,7 +12063,7 @@ fig4_hl <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  l_gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  l_gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   l_gaps_df[, scenario_title := scenario]
@@ -12064,31 +12084,31 @@ fig4_hl <- function(
 
   ## scenarios for filtering
   remove_scen <- c(
-    "Low demand - historical production",
-    "BAU demand - historical production"
+    paste0(dem_slot_labels[["LC1"]], " - historical production"),
+    paste0(dem_slot_labels[["BAU"]], " - historical production")
   )
 
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   l_gaps_df$scenario_title <- factor(
     l_gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -12149,7 +12169,7 @@ fig4_hl <- function(
   l_gaps_df <- l_gaps_df[oil_price_scenario == "reference case"]
 
   ## calculate gaps (BAU - scenario)
-  l_bau_gaps_df <- l_gaps_df[scenario == "BAU demand - historical production"]
+  l_bau_gaps_df <- l_gaps_df[scenario == paste0(dem_slot_labels[["BAU"]], " - historical production")]
   l_bau_gaps_df <- l_bau_gaps_df[, c(
     "product_scenario",
     "year",
@@ -12785,7 +12805,10 @@ fig4_hl_pmil <- function(
   health_grp,
   ref_labor_demog_yr,
   refining_mortality,
-  pop_ratios
+  pop_ratios,
+  dem_slot_labels = c(BAU = "BAU demand", LC1 = "Low demand"), # displayed names of the BAU / LC1 slots (R/figures/figure_scenarios.R)
+  file_suffix = "", # appended to the name of every file this function saves (e.g. "_si")
+  fig_folder = NULL # folder (under results/figures) for the files this function saves; NULL = "figure-4" and extra/extra-figure-4
 ) {
   ## calc 2020 pop by demographic
   pop_2020 <- refining_mortality %>%
@@ -12810,7 +12833,7 @@ fig4_hl_pmil <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## refactor
   gaps_df[, scenario_title := scenario]
@@ -12866,24 +12889,24 @@ fig4_hl_pmil <- function(
   gaps_df$scenario <- factor(
     gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   gaps_df$scenario_title <- factor(
     gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -13103,7 +13126,7 @@ fig4_hl_pmil <- function(
     scenario := paste0(demand_scenario, " demand - ", refining_scenario)
   ]
   # gaps_df[, scenario := gsub('BAU', 'Reference', scenario)]
-  l_gaps_df[, scenario := gsub("LC1.", "Low ", scenario)]
+  l_gaps_df[, scenario := sub("^LC1 demand", dem_slot_labels[["LC1"]], sub("^BAU demand", dem_slot_labels[["BAU"]], scenario))]
 
   ## add scenario title
   l_gaps_df[, scenario_title := scenario]
@@ -13124,31 +13147,31 @@ fig4_hl_pmil <- function(
 
   ## scenarios for filtering
   remove_scen <- c(
-    "Low demand - historical production",
-    "BAU demand - historical production"
+    paste0(dem_slot_labels[["LC1"]], " - historical production"),
+    paste0(dem_slot_labels[["BAU"]], " - historical production")
   )
 
   l_gaps_df$scenario <- factor(
     l_gaps_df$scenario,
     levels = c(
-      "BAU demand - historical production",
-      "BAU demand - historical exports",
-      "BAU demand - low exports",
-      "Low demand - historical exports",
-      "Low demand - low exports",
-      "Low demand - historical production"
+      paste0(dem_slot_labels[["BAU"]], " - historical production"),
+      paste0(dem_slot_labels[["BAU"]], " - historical exports"),
+      paste0(dem_slot_labels[["BAU"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical exports"),
+      paste0(dem_slot_labels[["LC1"]], " - low exports"),
+      paste0(dem_slot_labels[["LC1"]], " - historical production")
     )
   )
 
   l_gaps_df$scenario_title <- factor(
     l_gaps_df$scenario_title,
     levels = c(
-      "BAU demand\nhistorical production",
-      "BAU demand\nhistorical exports",
-      "BAU demand\nlow exports",
-      "Low demand\nhistorical exports",
-      "Low demand\nlow exports",
-      "Low demand\nhistorical production"
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical production"),
+      paste0(dem_slot_labels[["BAU"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["BAU"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nlow exports"),
+      paste0(dem_slot_labels[["LC1"]], "\nhistorical production")
     )
   )
 
@@ -13217,7 +13240,7 @@ fig4_hl_pmil <- function(
   l_gaps_df <- l_gaps_df[oil_price_scenario == "reference case"]
 
   ## calculate gaps (BAU - scenario)
-  l_bau_gaps_df <- l_gaps_df[scenario == "BAU demand - historical production"]
+  l_bau_gaps_df <- l_gaps_df[scenario == paste0(dem_slot_labels[["BAU"]], " - historical production")]
   l_bau_gaps_df <- l_bau_gaps_df[, c(
     "product_scenario",
     "year",
@@ -13866,14 +13889,14 @@ fig4_hl_pmil <- function(
   simple_ggsave_repo(
     plot = health_labor_plot_2020ppx,
     folder_path = NULL,
-    filename = "health_labor_gaps_pmil_plot_2020ppx",
+    filename = paste0("health_labor_gaps_pmil_plot_2020ppx", file_suffix),
     width = 18,
     height = 6,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "extra-figure-4",
-    extra_subfolder = "extra-figure-4"
+    figure_number = if (is.null(fig_folder)) "extra-figure-4" else fig_folder,
+    extra_subfolder = if (is.null(fig_folder)) "extra-figure-4" else NULL
   )
 
   health_labor_plot_2020ppx_no_reemp <- plot_grid(
@@ -13895,13 +13918,13 @@ fig4_hl_pmil <- function(
   simple_ggsave_repo(
     plot = health_labor_plot_2020ppx_no_reemp,
     folder_path = NULL,
-    filename = "health_labor_gaps_pmil_plot_2020ppx_no_reemp",
+    filename = paste0("health_labor_gaps_pmil_plot_2020ppx_no_reemp", file_suffix),
     width = 18,
     height = 6,
     dpi = 600,
     save_path = save_path,
     file_type = "figure",
-    figure_number = "figure-4"
+    figure_number = if (is.null(fig_folder)) "figure-4" else fig_folder
   )
 
   health_labor_plot <- plot_grid(

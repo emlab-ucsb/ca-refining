@@ -440,7 +440,8 @@ calc_labor_all_impacts_outputs <- function(
   alpha_comp,
   alpha_emp,
   dt_indirect_state_multipliers,
-  indirect_induced_mult
+  indirect_induced_mult,
+  reference_demand_scenario = "BAU"
 ) {
   ## add product for calculating price
   county_out_refining <- copy(indiv_prod_output)
@@ -612,7 +613,8 @@ calc_labor_all_impacts_outputs <- function(
   ## merge with BAU to compute relative impact and induced and indirect impacts
   state_out_refining_all_impacts_bau <- filter(
     state_out_refining_all_impacts,
-    demand_scenario == "BAU" &
+    ## Reference scenario: reference demand scenario + historic production
+    demand_scenario == reference_demand_scenario &
       refining_scenario == "historic production" &
       oil_price_scenario == "reference case"
   )

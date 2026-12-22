@@ -123,11 +123,14 @@ divide_gjd_demand_crude_refineries <- function(
     export_bge,
     export_bbl
   )]
+  # exports keep their sign: in historic production a cluster's exports can be
+  # negative (refinery output below the cluster's own demand), which lowers
+  # production; abs() would raise it instead
   ref_crude_gjd[,
-    traditional_production_bge := consumption_bge + abs(export_bge)
+    traditional_production_bge := consumption_bge + export_bge
   ]
   ref_crude_gjd[,
-    traditional_production_bbl := consumption_bbl + abs(export_bbl)
+    traditional_production_bbl := consumption_bbl + export_bbl
   ]
 
   # merge demand with operating crude refineries
@@ -1440,6 +1443,13 @@ gather_state_cons_output <- function(indiv_cons_output) {
 
 # GJD production at all refineries -- state level (area plot) --------
 
+# net exports (exports - imports) -> exports shown in Figure 2: net exports when
+# positive, 0 in net-import years (imports > exports). Replaces abs(), which
+# turned net imports into exports.
+net_exports_to_exports <- function(net_exports) {
+  pmax(net_exports, 0)
+}
+
 # get historic demand of GJD
 
 combine_state_gjd_demand_and_exports <- function(
@@ -1455,6 +1465,16 @@ combine_state_gjd_demand_and_exports <- function(
   ei_diesel,
   ei_jet
 ) {
+  # historical years, from the data: years before the first model year that
+  # have movements data; production rows also need a complete year of weekly
+  # production data (>= 52 weeks; e.g. Fuel Watch 2020 ends in April)
+  model_start <- min(res_equiv_demand$year)
+  exp_years <- sort(unique(refined_movements_annual$year))
+  exp_years <- exp_years[exp_years < model_start]
+  prod_weeks <- crude_refined_week[, .(n_weeks = uniqueN(date)), by = year]
+  hist_years <- intersect(prod_weeks[n_weeks >= 52, year], exp_years)
+  hist_years <- sort(hist_years)
+
   agg_hist_tot <- melt(
     crude_refined_week,
     id.vars = c("year"),
@@ -1464,16 +1484,19 @@ combine_state_gjd_demand_and_exports <- function(
   )
   agg_hist_tot[, fuel := gsub("_gge", "", fuel)]
   agg_hist_tot <- agg_hist_tot[
-    year < 2020,
+    year %in% hist_years,
     .(consumption_gge = sum(consumption_gge, na.rm = T)),
     by = .(year, fuel)
   ]
   agg_hist_tot[, consumption_bge := consumption_gge / 42]
 
-  agg_hist_exp <- refined_movements_annual[,
-    .(consumption_bbl = sum(abs(net_export_bbl), na.rm = T)),
+  # historical exports: statewide net exports, 0 in net-import years
+  agg_hist_exp <- refined_movements_annual[
+    year %in% exp_years,
+    .(net_export_bbl = sum(net_export_bbl, na.rm = T)),
     by = .(year, fuel)
   ]
+  agg_hist_exp[, consumption_bbl := net_exports_to_exports(net_export_bbl)]
   agg_hist_exp[fuel == "gasoline", consumption_gge := consumption_bbl * 42]
   agg_hist_exp[
     fuel == "diesel",
@@ -1537,7 +1560,7 @@ combine_state_gjd_demand_and_exports <- function(
   agg_hist_tot_full <- CJ(
     demand_scenario = dem_scens,
     refining_scenario = ref_scens,
-    year = 2014:2019,
+    year = hist_years,
     fuel = c(
       "gasoline",
       "drop-in gasoline",
@@ -1565,7 +1588,7 @@ combine_state_gjd_demand_and_exports <- function(
   agg_hist_exp_full <- CJ(
     demand_scenario = dem_scens,
     refining_scenario = ref_scens,
-    year = 2007:2019
+    year = exp_years
   )
   agg_hist_exp_full <- agg_hist_exp_full[
     agg_hist_exp,
@@ -1620,20 +1643,16 @@ combine_state_gjd_demand_and_exports <- function(
     by = .(demand_scenario, refining_scenario, year, fuel)
   ]
 
-  # get exports
-  tot_exports <- res_equiv_demand[, .(
-    demand_scenario,
-    refining_scenario,
-    region,
-    year,
-    fuel_equiv,
-    export_bge
-  )]
-  tot_exports[, export_bge := abs(export_bge)]
-  tot_exports <- tot_exports[,
-    .(consumption_bge = sum(abs(export_bge), na.rm = T)),
+  # get exports: sum each fuel's exports across clusters with their signs first.
+  # A negative cluster value (e.g. North in historic production 2024-2026) is a
+  # shortfall met by imports, so the sum is statewide net exports (exports -
+  # imports). Then 0 if the state is a net importer of that fuel.
+  tot_exports <- res_equiv_demand[,
+    .(net_export_bge = sum(export_bge, na.rm = T)),
     by = .(demand_scenario, refining_scenario, fuel_equiv, year)
   ]
+  tot_exports[, consumption_bge := net_exports_to_exports(net_export_bge)]
+  tot_exports[, net_export_bge := NULL]
   setnames(tot_exports, "fuel_equiv", "fuel")
   tot_exports[, fuel := "exports"]
   tot_exports <- tot_exports[,

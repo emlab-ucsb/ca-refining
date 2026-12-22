@@ -953,7 +953,8 @@ calculate_census_tract_mortality <- function(
   health_weighted,
   ct_inc_45,
   growth_cap_rates,
-  dt_age_vsl
+  dt_age_vsl,
+  reference_demand_scenario = "BAU"
 ) {
   ####################### SELECT BELOW CHUNK OF CODE FOR AGE OR NOT AGE BASED VSL ########################################
   ####################### SAME FINAL VARIALBE: 2019 VSL ####################################
@@ -1079,7 +1080,8 @@ calculate_census_tract_mortality <- function(
   # refining pm25 BAU
   refining_BAU <- subset(
     health_weighted,
-    (scen_id == "BAU historic production")
+    ## Reference scenario: reference demand scenario + historic production
+    (scen_id == paste(reference_demand_scenario, "historic production"))
   ) %>%
     # refining_BAU<-subset(health_income,(scen_id=="BAU historic production"))%>%
     rename(bau_total_pm25 = total_pm25) # %>%
@@ -1200,7 +1202,8 @@ calculate_census_tract_mortality_constant_vsl <- function(
   health_weighted,
   ct_inc_45,
   growth_cap_rates,
-  dt_age_vsl
+  dt_age_vsl,
+  reference_demand_scenario = "BAU"
 ) {
   ####################### SELECT BELOW CHUNK OF CODE FOR AGE OR NOT AGE BASED VSL ########################################
   ####################### SAME FINAL VARIALBE: cost_PV ####################################
@@ -1317,7 +1320,8 @@ calculate_census_tract_mortality_constant_vsl <- function(
   # refining pm25 BAU
   refining_BAU <- subset(
     health_weighted,
-    (scen_id == "BAU historic production")
+    ## Reference scenario: reference demand scenario + historic production
+    (scen_id == paste(reference_demand_scenario, "historic production"))
   ) %>%
     # refining_BAU<-subset(health_income,(scen_id=="BAU historic production"))%>%
     rename(bau_total_pm25 = total_pm25) # %>%

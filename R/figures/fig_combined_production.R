@@ -1,27 +1,18 @@
-plot_combined_production <- function(
-  its_data,
-  jet_data,
-  intra_data,
-  fuel_demand_exports_data,
-  state_ghg_data
-) {
-  # tar_load(dt_its)
-  # tar_load(dt_jet)
-  # tar_load(dt_intra)
-  # tar_load(tot_fuel_demand_exports)
-  # tar_load(state_ghg_output)
+# Figure 2: fuel demand (panels A-B) and refinery production + GHG (panels C-H)
+# ------------------------------------------------------------------------------
+# plot_combined_production() takes "demand panels": a list with
+#   areas        scenario (model code), year, fuel, consumption_bge (stacked areas)
+#   lines        scenario, year, line ("its" / "all"), consumption_bge (black lines)
+#   line_labels  legend labels for the lines, named by line
+#   vline        year of a vertical reference line on the demand panels (e.g. the
+#                CEC forecast start), or NULL
+# made by prep_its_demand_panels() (ITS + CEC 2017 jet; submitted results) or
+# prep_cec_demand_panels() (CEC 2025 IEPR). The figure shows two demand
+# scenarios (dem_scens_plot: top row, bottom row) labelled with dem_scen_labels.
 
-  # its_data <- copy(dt_its)
-  # intra_data <- copy(dt_intra)
-  # jet_data <- copy(dt_jet)
-  # fuel_demand_exports_data <- copy(tot_fuel_demand_exports)
-  # state_ghg_data <- copy(state_ghg_output)
-  # rm(dt_its, dt_intra, dt_jet, tot_fuel_demand_exports, state_ghg_output)
-
-  # dt_its <- copy(its_data)
-  # dt_intra <- copy(intra_data)
-  # dt_jet <- copy(jet_data)
-
+# ITS demand panels (moved unchanged from plot_combined_production(), except that
+# scenarios keep their model codes BAU / LC1)
+prep_its_demand_panels <- function(its_data, jet_data, intra_data) {
   label_its = "Total intrastate transportation\nliquid fuels"
   label_all = "Total transportation liquid fuels\nincluding for interstate and military aviation"
 
@@ -39,7 +30,7 @@ plot_combined_production <- function(
   dt_jet <- dt_jet[scenario == "Mid Case"]
   un_scens <- CJ(
     year = 2017:2050,
-    scenario = c("BAU Demand", "Low Carbon Demand"),
+    scenario = c("BAU", "LC1"),
     j = 1
   )
 
@@ -98,10 +89,6 @@ plot_combined_production <- function(
   dt_demand[, fuel := gsub("Ldv", "LDV", fuel)]
   dt_demand[, fuel := gsub("Hdv", "HDV", fuel)]
 
-  # rename scenario -------
-  dt_demand[scenario == "BAU", scenario := "BAU Demand"]
-  dt_demand[scenario == "LC1", scenario := "Low Carbon Demand"]
-
   # combine HDV and LDV fuels ------
   dt_demand[
     fuel %in% c("LDV Electricity", "HDV Electricity"),
@@ -154,8 +141,6 @@ plot_combined_production <- function(
     .(consumption_bge = sum(consumption_bge, na.rm = T)),
     by = .(scenario, year)
   ]
-  inc_its[scenario == "BAU", scenario := "BAU Demand"]
-  inc_its[scenario == "LC1", scenario := "Low Carbon Demand"]
 
   # get line of total fuels included (not exports) ---------
 
@@ -175,8 +160,6 @@ plot_combined_production <- function(
     .(consumption_bge = sum(consumption_bge, na.rm = T)),
     by = .(scenario, year)
   ]
-  inc_full[scenario == "BAU", scenario := "BAU Demand"]
-  inc_full[scenario == "LC1", scenario := "Low Carbon Demand"]
 
   # combine interstate+military jet fuel with intrastate jet fuel -----
 
@@ -189,10 +172,6 @@ plot_combined_production <- function(
     by = .(scenario, year, fuel)
   ]
 
-  # rename scenario -------
-
-  dt_demand2[scenario == "BAU", scenario := "BAU Demand"]
-  dt_demand2[scenario == "LC1", scenario := "Low Carbon Demand"]
 
   # reorder factor levels ------
 
@@ -215,17 +194,92 @@ plot_combined_production <- function(
     )
   ]
 
-  # refactor scenario -------
+  lines <- rbindlist(list(
+    inc_its[, .(scenario, year, line = "its", consumption_bge)],
+    inc_full[, .(scenario, year, line = "all", consumption_bge)]
+  ))
 
+  list(
+    areas = dt_demand2[, .(scenario, year, fuel, consumption_bge)],
+    lines = lines,
+    line_labels = c("its" = label_its, "all" = label_all),
+    vline = NULL
+  )
+}
+
+# CEC 2025 IEPR demand panels. Refinery fuels (gasoline as CARBOB, diesel incl.
+# off-road, jet) come from cec_demand_state, the model input, 2020-2045 (2020-2024
+# is the placeholder line to CEC 2025). Other CEC fuels (electricity, hydrogen,
+# natural gas, propane) come from the forecast, 2025-2045. E85 and the ethanol
+# in retail gasoline are not shown. Renewable fuels are 0 in the placeholder and
+# not shown. The dashed line marks the forecast start (2025).
+prep_cec_demand_panels <- function(raw_cec_demand_2025, cec_demand_state) {
+  refinery <- cec_demand_state[fuel %in% c("gasoline", "diesel", "jet"), .(scenario, year, fuel = as.character(fuel), consumption_bge)]
+  refinery[, fuel := c(gasoline = "Gasoline", diesel = "Diesel", jet = "Jet Fuel")[fuel]]
+
+  other_fuels <- c("Electric" = "Electricity", "Hydrogen" = "Hydrogen", "Natural Gas" = "Natural Gas", "Propane" = "Propane")
+  other <- raw_cec_demand_2025[fuel_type %chin% names(other_fuels), .(consumption_bge = sum(consumption_gge) / 42), by = .(scenario, year, fuel_type)]
+  other[, fuel := other_fuels[fuel_type]]
+
+  areas <- rbindlist(list(refinery, other[, .(scenario, year = as.numeric(year), fuel, consumption_bge)]), use.names = TRUE)
+  lines <- refinery[, .(line = "all", consumption_bge = sum(consumption_bge)), by = .(scenario, year)]
+
+  list(
+    areas = areas,
+    lines = lines[, .(scenario, year, line, consumption_bge)],
+    line_labels = c("all" = "Gasoline (CARBOB), diesel, and jet fuel\n(CEC 2025 IEPR)"),
+    vline = 2025
+  )
+}
+
+plot_combined_production <- function(
+  demand_panels,
+  fuel_demand_exports_data,
+  state_ghg_data,
+  dem_scens_plot,
+  dem_scen_labels
+) {
+  stopifnot(length(dem_scens_plot) == 2, all(dem_scens_plot %in% names(dem_scen_labels)))
+  # labels of the two demand scenarios shown (top row, bottom row)
+  lab <- unname(dem_scen_labels[dem_scens_plot])
+
+  # demand panel data, labelled
+  dt_demand2 <- copy(demand_panels$areas)[scenario %in% dem_scens_plot]
+  dt_demand2[, scenario := factor(dem_scen_labels[scenario], levels = lab)]
   dt_demand2[,
-    scenario := factor(scenario, levels = c("BAU Demand", "Low Carbon Demand"))
+    fuel := factor(
+      as.character(fuel),
+      levels = rev(c(
+        "Gasoline",
+        "Renewable Gasoline",
+        "Diesel",
+        "Renewable Diesel",
+        "Jet Fuel",
+        "Sustainable Aviation Fuel",
+        "Ethanol",
+        "Biodiesel",
+        "Renewable Natural Gas",
+        "Natural Gas",
+        "Propane",
+        "Hydrogen",
+        "Electricity"
+      ))
+    )
   ]
-  inc_its[,
-    scenario := factor(scenario, levels = c("BAU Demand", "Low Carbon Demand"))
-  ]
-  inc_full[,
-    scenario := factor(scenario, levels = c("BAU Demand", "Low Carbon Demand"))
-  ]
+  demand_lines <- copy(demand_panels$lines)[scenario %in% dem_scens_plot]
+  demand_lines[, scenario := factor(dem_scen_labels[scenario], levels = lab)]
+  inc_its <- demand_lines[line == "its"]
+  inc_full <- demand_lines[line == "all"]
+  line_labels <- demand_panels$line_labels
+  line_values <- c("its" = 3, "all" = 2)[names(line_labels)]
+  demand_vline <- if (is.null(demand_panels$vline)) {
+    NULL
+  } else {
+    # thin solid grey so it is not confused with the dashed demand line
+    geom_vline(xintercept = demand_panels$vline, color = "grey50", linewidth = 0.5)
+  }
+  # pal_fuel has no natural gas or propane colors (CEC demand panels)
+  pal_demand <- c(pal_fuel, "Natural Gas" = "#f2c57c", "Propane" = "#bdbdbd")
 
   # PREP PRODUCTION DATA ----------
 
@@ -245,20 +299,10 @@ plot_combined_production <- function(
   ghg_data[, label := "GHG emissions"]
 
   ## change demand scenario name
-  prod_data[,
-    demand_scenario_adj := ifelse(
-      demand_scenario == "BAU",
-      "BAU Demand",
-      "Low Carbon Demand"
-    )
-  ]
-  ghg_data[,
-    demand_scenario_adj := ifelse(
-      demand_scenario == "BAU",
-      "BAU Demand",
-      "Low Carbon Demand"
-    )
-  ]
+  prod_data <- prod_data[demand_scenario %in% dem_scens_plot]
+  ghg_data <- ghg_data[demand_scenario %in% dem_scens_plot]
+  prod_data[, demand_scenario_adj := dem_scen_labels[demand_scenario]]
+  ghg_data[, demand_scenario_adj := dem_scen_labels[demand_scenario]]
 
   ## capitalize first letter of fuel
   prod_data[, fuel_adj := str_to_title(fuel_adj)]
@@ -309,13 +353,13 @@ plot_combined_production <- function(
   prod_data[,
     demand_scenario_adj := factor(
       demand_scenario_adj,
-      levels = c("BAU Demand", "Low Carbon Demand")
+      levels = lab
     )
   ]
   ghg_data[,
     demand_scenario_adj := factor(
       demand_scenario_adj,
-      levels = c("BAU Demand", "Low Carbon Demand")
+      levels = lab
     )
   ]
 
@@ -343,23 +387,24 @@ plot_combined_production <- function(
   f_ref_its <-
     ggplot() +
     geom_area(
-      data = dt_demand2[scenario == "BAU Demand"],
+      data = dt_demand2[scenario == lab[1]],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel, group = fuel)
     ) +
+    demand_vline +
     geom_line(
-      data = inc_its[scenario == "BAU Demand"],
+      data = inc_its[scenario == lab[1]],
       aes(x = year, y = consumption_bge / 1e6, lty = "its"),
       linewidth = 1,
       color = "black"
     ) +
     geom_line(
-      data = inc_full[scenario == "BAU Demand"],
+      data = inc_full[scenario == lab[1]],
       aes(x = year, y = consumption_bge / 1e6, lty = "all"),
       linewidth = 1,
       color = "black"
     ) +
     labs(
-      title = "BAU Demand\n(Only)",
+      title = paste0(lab[1], "\n(Only)"),
       subtitle = NULL,
       x = NULL,
       y = "Fuel demand\n(Million bge per year)",
@@ -375,17 +420,11 @@ plot_combined_production <- function(
       breaks = seq(0, 700, 100),
       limits = c(0, 700)
     ) +
-    scale_fill_manual(values = pal_fuel, guide = guide_legend(nrow = 7)) +
+    scale_fill_manual(values = pal_demand, guide = guide_legend(nrow = 7)) +
     scale_linetype_manual(
       name = "Demand produced by oil refineries",
-      labels = c(
-        "its" = label_its,
-        "all" = label_all
-      ),
-      values = c(
-        "its" = 3,
-        "all" = 2
-      ),
+      labels = line_labels,
+      values = line_values,
       guide = guide_legend(nrow = 2, title.position = "top")
     ) +
     theme_its +
@@ -396,23 +435,24 @@ plot_combined_production <- function(
   f_lc_its <-
     ggplot() +
     geom_area(
-      data = dt_demand2[scenario == "Low Carbon Demand"],
+      data = dt_demand2[scenario == lab[2]],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel, group = fuel)
     ) +
+    demand_vline +
     geom_line(
-      data = inc_its[scenario == "Low Carbon Demand"],
+      data = inc_its[scenario == lab[2]],
       aes(x = year, y = consumption_bge / 1e6, lty = "its"),
       linewidth = 1,
       color = "black"
     ) +
     geom_line(
-      data = inc_full[scenario == "Low Carbon Demand"],
+      data = inc_full[scenario == lab[2]],
       aes(x = year, y = consumption_bge / 1e6, lty = "all"),
       linewidth = 1,
       color = "black"
     ) +
     labs(
-      title = "Low Carbon Demand\n(Only)",
+      title = paste0(lab[2], "\n(Only)"),
       subtitle = NULL,
       x = NULL,
       y = "Fuel demand\n(Million bge per year)",
@@ -428,17 +468,11 @@ plot_combined_production <- function(
       breaks = seq(0, 700, 100),
       limits = c(0, 700)
     ) +
-    scale_fill_manual(values = pal_fuel, guide = guide_legend(nrow = 7)) +
+    scale_fill_manual(values = pal_demand, guide = guide_legend(nrow = 7)) +
     scale_linetype_manual(
       name = "Demand produced by oil refineries",
-      labels = c(
-        "its" = label_its,
-        "all" = label_all
-      ),
-      values = c(
-        "its" = 3,
-        "all" = 2
-      ),
+      labels = line_labels,
+      values = line_values,
       guide = guide_legend(nrow = 2, title.position = "top")
     ) +
     theme_its +
@@ -483,19 +517,13 @@ plot_combined_production <- function(
       limits = c(0, 700)
     ) +
     scale_fill_manual(
-      values = pal_fuel,
+      values = pal_demand,
       guide = guide_legend(nrow = 7, title.position = "top")
     ) +
     scale_linetype_manual(
       name = "Demand produced by oil refineries",
-      labels = c(
-        "its" = label_its,
-        "all" = label_all
-      ),
-      values = c(
-        "its" = 3,
-        "all" = 2
-      ),
+      labels = line_labels,
+      values = line_values,
       guide = guide_legend(nrow = 2, title.position = "top")
     ) +
     theme_its +
@@ -562,14 +590,14 @@ plot_combined_production <- function(
   f_ref_histprod <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Historic Production"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Historic Production"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -582,7 +610,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "BAU Demand\nHistorical Production",
+      title = paste0(lab[1], "\nHistorical Production"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -617,14 +645,14 @@ plot_combined_production <- function(
   f_ref_histexp <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Historic Exports"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Historic Exports"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -637,7 +665,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "BAU Demand\nHistorical Exports",
+      title = paste0(lab[1], "\nHistorical Exports"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -672,14 +700,14 @@ plot_combined_production <- function(
   f_ref_lowexp <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "BAU Demand" &
+        demand_scenario_adj == lab[1] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -692,7 +720,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "BAU Demand\nLow Exports",
+      title = paste0(lab[1], "\nLow Exports"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -727,14 +755,14 @@ plot_combined_production <- function(
   f_lc_histprod <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Historic Production"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Historic Production"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -747,7 +775,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "Low Carbon Demand\nHistorical Production",
+      title = paste0(lab[2], "\nHistorical Production"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -782,14 +810,14 @@ plot_combined_production <- function(
   f_lc_histexp <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Historic Exports"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Historic Exports"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -802,7 +830,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "Low Carbon Demand\nHistorical Exports",
+      title = paste0(lab[2], "\nHistorical Exports"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -837,14 +865,14 @@ plot_combined_production <- function(
   f_lc_lowexp <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -857,7 +885,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "Low Carbon Demand\nLow Exports",
+      title = paste0(lab[2], "\nLow Exports"),
       x = NULL,
       y = "Million bge per year",
       fill = NULL,
@@ -892,14 +920,14 @@ plot_combined_production <- function(
   f_prod_legend <- ggplot() +
     geom_area(
       data = prod_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = consumption_bge / 1e6, fill = fuel_adj)
     ) +
     geom_line(
       data = ghg_data[
-        demand_scenario_adj == "Low Carbon Demand" &
+        demand_scenario_adj == lab[2] &
           refining_scenario_adj == "Low Exports"
       ],
       aes(x = year, y = ghg_MtCO2 * coef, color = label),
@@ -912,7 +940,7 @@ plot_combined_production <- function(
       linewidth = 1
     ) +
     labs(
-      title = "Low Carbon Demand\nLow Exports",
+      title = paste0(lab[2], "\nLow Exports"),
       x = NULL,
       y = "Million bge per year",
       fill = "Fuels produced by oil refineries",

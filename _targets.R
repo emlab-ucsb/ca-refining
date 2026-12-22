@@ -49,18 +49,22 @@ source("extras/plot_settings.R")
 # Load data path configuration (auto-detects or prompts user)
 source("setup_data_paths.R")
 
+# SI versions of the paper figures for the other demand scenarios (CEC runs);
+# defines si_figure_targets, included at the end of the target list below
+source("targets_si_figures.R")
+
 # Replace the target list below with your own:
 list(
   
   ## indicate if you have access to confidential data (data/confidential-data folder)
   ## TRUE indicates access, FALSE indicates that user does not have access
   tar_target(name = confidential_data_access,
-             command = FALSE),
+             command = TRUE),
   
   # data path (automatically configured)
   tar_target(
     name = main_path,
-    command = main_path
+    command = data_main_path # set by setup_data_paths.R
   ),
 
   ## set module settings for specific run (cuf and beta)
@@ -81,14 +85,82 @@ list(
   ## 2020 = main results (Methods 2.6); 2019 = robustness check (SI Figs 12-13)
   tar_target(name = lodes_year, command = 2020), ## UPDATE WITH (2020 or 2019)
 
+  ## Refined product movements (imports/exports) data used for net exports
+  ## "2019" = Finished_Products_Movements.xlsx, 2007-2019 (submitted results)
+  ## "2026" = CEC 2026.11.11 Public_Consolidated_Imports_Exports, 2007-2025
+  tar_target(name = movements_data, command = "2019"), ## UPDATE WITH ("2019" or "2026")
+
+  ## Weekly Fuel Watch data (refinery crude input and product production by cluster)
+  ## "2020" = fuel_watch_data.csv, 2014-01 to 2020-04 (submitted results)
+  ## "2026" = CEC Weekly Fuels Watch download (WFW_Data_Web_ADA.xlsx), 2014-01 to
+  ##          2026-02 (R/data-processing/fuel_watch_2026.R)
+  tar_target(name = fuel_watch_data, command = "2020"), ## UPDATE WITH ("2020" or "2026")
+
+  ## Historical averaging years (the paper's 2015-2019 averages; submitted results
+  ## use 2015:2019 everywhere). Set historic_years to change them all together;
+  ## override one of the four below only to make it differ.
+  tar_target(name = historic_years, command = 2015:2019),
+  ## Fuel Watch: historic production and refinery utilization (ave_crude_refined,
+  ## ave_crude_refined_bge, ave_region_cdu) and North/South cluster shares
+  ## (region_fuel_ratio). Each year needs a complete year of weekly data
+  ## (old file: 2014-2019; new file: 2014-2025)
+  tar_target(name = historic_production_years, command = historic_years),
+  tar_target(name = cluster_share_years, command = historic_years),
+  ## refined product movements: average net exports (ave_refined_exports)
+  tar_target(name = export_years, command = historic_years),
+  ## renewable diesel: average Kern Oil renewable diesel (ave_kern_rediesel)
+  tar_target(name = kern_rediesel_years, command = historic_years),
+  ## low exports scenario: net exports decline linearly from their level in
+  ## this year to zero in 2045 (ts_exports); submitted results 2019. A single
+  ## year (not an average), and no later than the first model year (2020)
+  tar_target(name = low_exports_start_year, command = 2019),
+
+  ## Demand projections
+  ## "its" = ITS (Brown et al. 2021) BAU and LC1 + CEC 2017 jet (submitted results)
+  ## "cec" = CEC 2025 IEPR forecast, scenarios Base, AATE2, AATE3, AATE4
+  ##         (R/data-processing/cec_demand_forecast_2025.R; renewables and
+  ##         2020-2024 are placeholders, see that file)
+  tar_target(name = demand_projections, command = "its"), ## UPDATE WITH ("its" or "cec")
+  ## CEC runs: Reference = Base demand + historic production; main-text figures
+  ## show main_dem_scens, the SI shows the other scenarios
+  tar_target(name = cec_reference_scenario, command = "Base"),
+  tar_target(name = cec_main_dem_scens, command = c("Base", "AATE3")),
+  ## retail gasoline (10% ethanol) -> CARBOB, applied to CEC gasoline
+  tar_target(name = carbob_factor, command = 0.9),
+
   # list save paths (UPDATE VERSION AS NEEDED)
-  tar_target(name = version, command = "test-no-conf-data"),
+  tar_target(name = version, command = "rev2-integration-test"),
   tar_target(
     name = iteration,
     command = paste0(
       "cuf=", ref_threshold, "_beta-scenario=", beta_scenario,
       ## 2019 LODES runs get a suffix so they never overwrite main results
-      if (lodes_year == 2019) "_lodes=2019" else ""
+      if (lodes_year == 2019) "_lodes=2019" else "",
+      ## runs with the 2026 CEC movements data get a suffix too
+      if (movements_data == "2026") "_movements=2026" else "",
+      ## and runs with the CEC 2025 IEPR demand projections
+      if (demand_projections == "cec") "_demand=cec" else "",
+      ## and runs with the 2026 Fuel Watch data or other averaging years
+      if (fuel_watch_data == "2026") "_fuelwatch=2026" else "",
+      if (!setequal(historic_years, 2015:2019)) {
+        paste0("_years=", avg_years_label(historic_years))
+      } else "",
+      if (!setequal(historic_production_years, historic_years)) {
+        paste0("_prodyears=", avg_years_label(historic_production_years))
+      } else "",
+      if (!setequal(cluster_share_years, historic_years)) {
+        paste0("_shareyears=", avg_years_label(cluster_share_years))
+      } else "",
+      if (!setequal(export_years, historic_years)) {
+        paste0("_expyears=", avg_years_label(export_years))
+      } else "",
+      if (!setequal(kern_rediesel_years, historic_years)) {
+        paste0("_kernyears=", avg_years_label(kern_rediesel_years))
+      } else "",
+      ## and runs with a Low Exports start year other than 2019 (submitted results)
+      if (low_exports_start_year != 2019) {
+        paste0("_lowexpstart=", low_exports_start_year)
+      } else ""
     )
   ),
 
@@ -186,7 +258,56 @@ list(
   tar_target(name = cpi2015, command = 100),
 
   # scenarios and regions
-  tar_target(name = dem_scens, command = c("BAU", "LC1")),
+  tar_target(
+    name = dem_scens,
+    command = {
+      if (!demand_projections %in% c("its", "cec")) {
+        stop("demand_projections must be \"its\" or \"cec\", not ", demand_projections)
+      }
+      if (demand_projections == "cec") c("Base", "AATE2", "AATE3", "AATE4") else c("BAU", "LC1")
+    }
+  ),
+  ## Reference scenario = reference_demand_scenario + historic production
+  ## (used by the health and labor calculations)
+  tar_target(
+    name = reference_demand_scenario,
+    command = if (demand_projections == "cec") cec_reference_scenario else "BAU"
+  ),
+  ## demand scenarios shown in the main-text figures (the SI shows the others)
+  tar_target(
+    name = main_dem_scens,
+    command = if (demand_projections == "cec") cec_main_dem_scens else c("BAU", "LC1")
+  ),
+  ## demand scenarios shown in the SI versions of the figures (none for ITS)
+  tar_target(name = si_dem_scens, command = setdiff(dem_scens, main_dem_scens)),
+  ## figure labels for the demand scenarios
+  tar_target(
+    name = dem_scen_labels,
+    command = if (demand_projections == "cec") {
+      c("Base" = "Base Demand", "AATE2" = "AATE2 Demand", "AATE3" = "AATE3 Demand", "AATE4" = "AATE4 Demand")
+    } else {
+      c("BAU" = "BAU Demand", "LC1" = "Low Carbon Demand")
+    }
+  ),
+  ## lowercase labels used in the health, labor, and SI figures
+  tar_target(
+    name = dem_scen_labels_short,
+    command = if (demand_projections == "cec") {
+      c("Base" = "Base demand", "AATE2" = "AATE2 demand", "AATE3" = "AATE3 demand", "AATE4" = "AATE4 demand")
+    } else {
+      c("BAU" = "BAU demand", "LC1" = "Low demand")
+    }
+  ),
+  ## the health, labor, and SI figure code uses "BAU" / "LC1" as slots for the
+  ## two plotted demand scenarios; their inputs are translated with
+  ## recode_dem_scens_for_figs() and these are the displayed slot names
+  ## (R/figures/figure_scenarios.R)
+  tar_target(name = main_slot_labels, command = fig_slot_labels(main_dem_scens, dem_scen_labels_short)),
+  ## same for the SI figures (NULL when there are no SI demand scenarios, i.e. ITS runs)
+  tar_target(
+    name = si_slot_labels,
+    command = if (length(si_dem_scens) == 2) fig_slot_labels(si_dem_scens, dem_scen_labels_short) else NULL
+  ),
   tar_target(
     name = ref_scens,
     command = c("historic exports", "historic production", "low exports")
@@ -271,6 +392,49 @@ list(
     command = file.path(
       main_path,
       "data-files/stocks-flows/raw/Finished_Products_Movements.xlsx"
+    ),
+    format = "file"
+  ),
+  # ERL revision: CEC refined product imports/exports 2007-2025 (runs alongside
+  # file_raw_fpm for now) and CDTFA taxable gasoline and diesel sales
+  tar_target(
+    name = file_raw_cec_movements_2026,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/2026.11.11 Public_Consolidated_Imports_Exports.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cdtfa_gasoline,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cdtfa/MVF-10-Year-Report.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cdtfa_diesel,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cdtfa/Diesel-10-Year-Report.xlsx"
+    ),
+    format = "file"
+  ),
+  # ERL revision: CEC 2025 IEPR fuel demand forecast (demand_projections = "cec")
+  tar_target(
+    name = file_raw_cec_demand_2025,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cec-2025-iepr/CA_Planning_Library_2025_IEPR_Fuel_Demand_Forecast_ada.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = file_raw_cec_conversion_units,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/cec-2025-iepr/conversion-units.xlsx"
     ),
     format = "file"
   ),
@@ -630,6 +794,31 @@ list(
       start_row_input = 3
     )
   ),
+  tar_target(
+    name = raw_cec_movements_2026,
+    command = read_cec_movements_2026(file_raw_cec_movements_2026)
+  ),
+  tar_target(
+    name = raw_cdtfa_gasoline,
+    command = read_cdtfa_annual(file_raw_cdtfa_gasoline, fuel = "gasoline")
+  ),
+  tar_target(
+    name = raw_cdtfa_diesel,
+    command = read_cdtfa_annual(file_raw_cdtfa_diesel, fuel = "diesel")
+  ),
+  tar_target(
+    name = raw_cec_demand_2025,
+    command = read_cec_demand_forecast(file_raw_cec_demand_2025)
+  ),
+  tar_target(
+    name = cec_gge_factors,
+    command = read_cec_gge_factors(file_raw_cec_demand_2025, file_raw_cec_conversion_units)
+  ),
+  ## CEC historical consumption summary (same file as the military jet input)
+  tar_target(
+    name = raw_cec_consumption_summary,
+    command = read_cec_consumption_summary(file_raw_mil_jet)
+  ),
   tar_target(name = dt_refcap, command = read_refcap_data(file_refcap)),
   tar_target(
     name = dt_rediesel,
@@ -875,6 +1064,30 @@ list(
       raw_fpm_jet
     )
   ),
+  tar_target(
+    name = dt_fpm_2026,
+    command = get_finished_products_movements_2026(raw_cec_movements_2026)
+  ),
+  tar_target(
+    name = cec_movements_annual,
+    command = get_annual_cec_movements(dt_fpm_2026)
+  ),
+  tar_target(
+    name = cec_movements_state,
+    command = get_state_cec_movements(cec_movements_annual)
+  ),
+  tar_target(
+    name = cec_movements_cluster,
+    command = get_annual_cec_cluster_movements(dt_fpm_2026)
+  ),
+  tar_target(
+    name = cec_interstate_exports_by_line,
+    command = get_annual_cec_interstate_exports_by_line(dt_fpm, dt_fpm_2026)
+  ),
+  tar_target(
+    name = cdtfa_annual,
+    command = get_cdtfa_annual(raw_cdtfa_gasoline, raw_cdtfa_diesel)
+  ),
   tar_target(name = ces_county, command = get_ces_county(raw_ces)),
   tar_target(
     name = med_house_income,
@@ -931,6 +1144,14 @@ list(
     format = "file"
   ),
   tar_target(
+    name = file_raw_fw_2026,
+    command = file.path(
+      main_path,
+      "data-files/stocks-flows/raw/fuel-watch/raw/WFW_Data_Web_ADA.xlsx"
+    ),
+    format = "file"
+  ),
+  tar_target(
     name = file_processed_ces3,
     command = file.path(
       main_path,
@@ -965,7 +1186,18 @@ list(
   # read in processed data files
   # tar_target(name = dt_its, command = simple_fread(file_its)),
   # tar_target(name = dt_jet, command = simple_fread(file_jet)),
-  tar_target(name = dt_fw, command = simple_fread(file_fw)),
+  tar_target(name = dt_fw_2020, command = simple_fread(file_fw)),
+  tar_target(name = raw_fw_2026, command = read_fuel_watch_2026(file_raw_fw_2026)),
+  tar_target(name = dt_fw_2026, command = get_fuel_watch_2026(raw_fw_2026)),
+  tar_target(
+    name = dt_fw,
+    command = {
+      if (!fuel_watch_data %in% c("2020", "2026")) {
+        stop("fuel_watch_data must be \"2020\" or \"2026\", not ", fuel_watch_data)
+      }
+      if (fuel_watch_data == "2026") dt_fw_2026 else dt_fw_2020
+    }
+  ),
   tar_target(name = dt_ghgfac, command = emfac_ref),
   tar_target(name = dt_ces, command = read_census_data(file_processed_ces3)),
   tar_target(name = dt_site_2019, command = simple_fread(file_site_2019)),
@@ -994,6 +1226,10 @@ list(
     command = calculate_annual_refined_crude(crude_refined_week)
   ),
   tar_target(
+    name = fw_complete_years,
+    command = get_fw_complete_years(crude_refined_week)
+  ),
+  tar_target(
     name = crude_refined_tot,
     command = calculate_total_refined_crude(
       crude_refined_week,
@@ -1010,7 +1246,9 @@ list(
       ei_crude,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      years = historic_production_years,
+      complete_years = fw_complete_years
     )
   ),
   tar_target(
@@ -1023,11 +1261,27 @@ list(
   ),
   tar_target(
     name = region_fuel_ratio,
-    command = calculate_region_fuel_ratio(crude_refined_annual)
+    command = calculate_region_fuel_ratio(
+      crude_refined_annual,
+      years = cluster_share_years,
+      complete_years = fw_complete_years
+    )
   ),
   tar_target(
     name = refined_movements_annual,
-    command = calculate_annual_movements(dt_fpm)
+    command = {
+      if (!movements_data %in% c("2019", "2026")) {
+        stop("movements_data must be \"2019\" or \"2026\", not ", movements_data)
+      }
+      ## dt_fpm_2026 also has the diesel breakdown; keep the three fuels used here
+      calculate_annual_movements(
+        if (movements_data == "2026") {
+          dt_fpm_2026[fuel %in% c("gasoline", "diesel", "jet")]
+        } else {
+          dt_fpm
+        }
+      )
+    }
   ),
   tar_target(
     name = ave_refined_exports,
@@ -1036,7 +1290,8 @@ list(
       region_fuel_ratio,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      years = export_years
     )
   ),
   tar_target(
@@ -1056,18 +1311,58 @@ list(
       dt_rediesel,
       ei_gasoline,
       ei_diesel,
-      kern_perc
+      kern_perc,
+      years = kern_rediesel_years
     )
   ),
   tar_target(
-    name = demand_state,
-    command = state_fuel_demand_df(
-      dt_its,
-      dt_jet,
+    name = cec_demand_state,
+    command = get_cec_demand_state(
+      raw_cec_demand_2025,
+      cec_gge_factors,
+      raw_cec_consumption_summary,
+      carbob_factor,
       ei_gasoline,
       ei_diesel,
       ei_jet
     )
+  ),
+  tar_target(
+    name = fig_cec_demand_state,
+    command = plot_cec_demand_state(cec_demand_state, carbob_factor)
+  ),
+  tar_target(
+    name = save_fig_cec_demand_state,
+    command = simple_ggsave_repo(
+      fig_cec_demand_state,
+      NULL,
+      "cec_demand_state",
+      width = 12,
+      height = 6,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cec-demand"
+    ),
+    format = "file"
+  ),
+  ## demand input to the refinery model: ITS or CEC (demand_projections setting)
+  tar_target(
+    name = demand_state,
+    command = {
+      if (demand_projections == "cec") {
+        cec_demand_state
+      } else {
+        state_fuel_demand_df(
+          dt_its,
+          dt_jet,
+          ei_gasoline,
+          ei_diesel,
+          ei_jet
+        )
+      }
+    }
   ),
   tar_target(
     name = ts_exports,
@@ -1077,7 +1372,8 @@ list(
       ei_crude,
       ei_gasoline,
       ei_diesel,
-      ei_jet
+      ei_jet,
+      start_year = low_exports_start_year
     )
   ),
   tar_target(
@@ -1273,6 +1569,41 @@ list(
     name = state_ghg_output,
     command = gather_state_cons_output(indiv_ghg_output)
   ),
+  # save the state level module outputs (untracked; used to compare runs,
+  # extras/revision-checks/compare_runs.R)
+  tar_target(
+    name = save_state_prod_output,
+    command = simple_fwrite_repo(
+      state_prod_output,
+      folder_path = NULL,
+      filename = "state_refining_production.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_state_cons_output,
+    command = simple_fwrite_repo(
+      state_cons_output,
+      folder_path = NULL,
+      filename = "state_refining_consumption.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_state_ghg_output,
+    command = simple_fwrite_repo(
+      state_ghg_output,
+      folder_path = NULL,
+      filename = "state_refining_ghg.csv",
+      save_path = save_path,
+      file_type = "table"
+    ),
+    format = "file"
+  ),
   tar_target(
     name = tot_fuel_demand_exports,
     command = combine_state_gjd_demand_and_exports(
@@ -1291,14 +1622,27 @@ list(
   ),
 
   # paper figures
+  ## Figure 2 demand panels: ITS or CEC (demand_projections setting)
+  tar_target(
+    name = its_demand_panels,
+    command = prep_its_demand_panels(dt_its, dt_jet, dt_intra)
+  ),
+  tar_target(
+    name = cec_demand_panels,
+    command = prep_cec_demand_panels(raw_cec_demand_2025, cec_demand_state)
+  ),
+  tar_target(
+    name = demand_panels,
+    command = if (demand_projections == "cec") cec_demand_panels else its_demand_panels
+  ),
   tar_target(
     name = fig_demand_ghg_result,
     command = plot_combined_production(
-      dt_its,
-      dt_jet,
-      dt_intra,
+      demand_panels,
       tot_fuel_demand_exports,
-      state_ghg_output
+      state_ghg_output,
+      main_dem_scens,
+      dem_scen_labels
     )
   ),
   tar_target(
@@ -1309,22 +1653,53 @@ list(
     name = fuel_demand_table,
     command = fig_demand_ghg_result$demand_table
   ),
+  ## SI version of Figure 2 with the other two demand scenarios (CEC runs only;
+  ## skipped when there are no SI demand scenarios)
+  tar_target(
+    name = fig_demand_ghg_result_si,
+    command = {
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
+      plot_combined_production(
+        demand_panels,
+        tot_fuel_demand_exports,
+        state_ghg_output,
+        si_dem_scens,
+        dem_scen_labels
+      )
+    }
+  ),
+  tar_target(
+    name = fig_demand_ghg_si,
+    command = {
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
+      fig_demand_ghg_result_si$plot
+    }
+  ),
+  tar_target(
+    name = fuel_demand_table_si,
+    command = {
+      if (length(si_dem_scens) != 2) return(NULL) # ITS runs: NULL (not cancel) so dependent SI targets can load it and cancel
+      fig_demand_ghg_result_si$demand_table
+    }
+  ),
   tar_target(
     name = fig_refinery_capacity,
     plot_refinery_capacity(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
-      ei_gasoline
+      ei_gasoline,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
     name = fig_refinery_count,
     plot_refinery_count(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
-      ei_gasoline
+      ei_gasoline,
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -1332,8 +1707,8 @@ list(
   tar_target(
     name = refinery_operations_summary,
     command = get_refinery_count_and_capacity(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       ei_crude,
       ei_gasoline
     )
@@ -1341,8 +1716,8 @@ list(
   tar_target(
     name = individual_refineries_operating,
     command = combine_individual_refinery_data(
-      res_crude_ref_reg,
-      res_renew_ref_reg,
+      recode_dem_scens_for_figs(res_crude_ref_reg, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(res_renew_ref_reg, main_dem_scens, reference_demand_scenario),
       renewables_info
     )
   ),
@@ -1475,7 +1850,8 @@ list(
       health_weighted,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1490,7 +1866,8 @@ list(
       health_weighted_ref,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1506,7 +1883,8 @@ list(
       health_weighted,
       ct_inc_45,
       growth_cap_rates,
-      dt_age_vsl
+      dt_age_vsl,
+      reference_demand_scenario
     )
   ),
   tar_target(
@@ -1541,7 +1919,7 @@ list(
   # Shared data processing targets
   tar_target(
     name = health_gaps_processed,
-    command = process_health_gaps_data(health_grp)
+    command = process_health_gaps_data(recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario), dem_slot_labels = main_slot_labels)
   ),
 
   # tar_target(name = health_pov, command = calculate_poverty_disp(raw_pop_poverty,
@@ -1637,10 +2015,11 @@ list(
           alpha_comp,
           alpha_emp,
           dt_indirect_state_multipliers,
-          indirect_induced_mult
+          indirect_induced_mult,
+          reference_demand_scenario
         )
       }
-    } 
+    }
   ),
   # tar_target(
   #   name = annual_all_impacts_labor,
@@ -1673,7 +2052,7 @@ list(
 
   tar_target(
     name = labor_gaps_processed,
-    command = process_labor_gaps_data(ref_labor_demog_yr)
+    command = process_labor_gaps_data(recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario), dem_slot_labels = main_slot_labels)
   ),
 
   # tar_target(name = ref_labor_demog_yr, command = calculate_labor_x_demg_annual(
@@ -1724,10 +2103,11 @@ list(
     command = plot_npv_health_labor(
       main_path,
       save_path,
-      refining_mortality,
-      state_ghg_output,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -1740,10 +2120,11 @@ list(
     command = plot_npv_health_labor_ref(
       main_path,
       save_path,
-      refining_mortality = refining_mortality_ref,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality_ref, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1755,10 +2136,11 @@ list(
     command = plot_npv_health_labor_annual_vsl(
       main_path,
       save_path,
-      refining_mortality = refining_mortality,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1770,10 +2152,11 @@ list(
     command = plot_npv_health_labor_non_age_vsl(
       main_path,
       save_path,
-      refining_mortality = refining_mortality_constant_vsl,
-      state_ghg_output,
+      refining_mortality = recode_dem_scens_for_figs(refining_mortality_constant_vsl, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1819,10 +2202,11 @@ list(
     command = plot_npv_labor_oilpx(
       main_path,
       save_path,
-      state_ghg_output,
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
       dt_ghg_2019,
-      annual_all_impacts_labor,
-      variant = "base"
+      recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+      variant = "base",
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1830,7 +2214,8 @@ list(
     command = plot_health_levels(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1838,9 +2223,10 @@ list(
     command = plot_health_levels_pc(
       main_path,
       save_path,
-      health_grp,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1848,7 +2234,8 @@ list(
     command = plot_health_levels_pm25(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1856,9 +2243,10 @@ list(
     command = plot_labor_levels(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1866,9 +2254,10 @@ list(
     command = plot_labor_levels_pmil(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1876,7 +2265,8 @@ list(
     command = plot_health_levels_gaps(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1884,9 +2274,10 @@ list(
     command = plot_health_levels_gaps_pmil(
       main_path,
       save_path,
-      health_grp,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1894,7 +2285,8 @@ list(
     command = plot_health_levels_gaps_pm25(
       main_path,
       save_path,
-      health_grp
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1902,9 +2294,10 @@ list(
     command = plot_labor_levels_gaps(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1912,9 +2305,10 @@ list(
     command = plot_labor_levels_gaps_pmil(
       main_path,
       save_path,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1922,10 +2316,11 @@ list(
     command = plot_hl_levels_df(
       main_path,
       save_path,
-      ref_mortality_demog,
-      ref_labor_demog,
-      state_ghg_output,
-      dt_ghg_2019
+      recode_dem_scens_for_figs(ref_mortality_demog, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
+      dt_ghg_2019,
+      dem_slot_labels = main_slot_labels
     )
   ),
 
@@ -1934,7 +2329,7 @@ list(
     name = npv_pc_processed,
     command = process_npv_pc_data(
       demographic_npv_df,
-      refining_mortality,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       pop_ratios
     )
   ),
@@ -1976,10 +2371,11 @@ list(
     name = demographic_npv_plot_pc,
     command = plot_hl_levels_pc(
       demographic_npv_df,
-      refining_mortality,
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       pop_ratios,
       main_path,
-      save_path
+      save_path,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1987,10 +2383,11 @@ list(
     command = fig4_hl(
       main_path,
       save_path,
-      health_grp,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -1998,10 +2395,11 @@ list(
     command = fig4_hl_pmil(
       main_path,
       save_path,
-      health_grp,
-      ref_labor_demog_yr,
-      refining_mortality,
-      pop_ratios
+      recode_dem_scens_for_figs(health_grp, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(ref_labor_demog_yr, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
+      pop_ratios,
+      dem_slot_labels = main_slot_labels
     )
   ),
   tar_target(
@@ -2026,15 +2424,15 @@ list(
       dt_renref,
       renewables_info,
       dt_altair,
-      refining_site_output,
-      refining_sites_cons_ghg_2019_2045,
+      recode_dem_scens_for_figs(refining_site_output, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_sites_cons_ghg_2019_2045, main_dem_scens, reference_demand_scenario),
       raw_counties,
       raw_ct_2020_all,
       raw_ces,
       dt_inmap_re,
       raw_ct_2019,
-      health_weighted,
-      refining_mortality,
+      recode_dem_scens_for_figs(health_weighted, main_dem_scens, reference_demand_scenario),
+      recode_dem_scens_for_figs(refining_mortality, main_dem_scens, reference_demand_scenario),
       ca_regions,
       raw_pop_income_2021,
       cpi2020,
@@ -2630,6 +3028,40 @@ list(
       file_type = "figure",
       figure_number = "figure-2"
     ),
+    format = "file"
+  ),
+  ## SI version of Figure 2 (CEC runs only)
+  tar_target(
+    name = save_fig_demand_ghg_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      simple_ggsave_repo(
+        fig_demand_ghg_si,
+        NULL,
+        "combined_its_and_production_si",
+        width = 25,
+        save_path = save_path,
+        file_type = "figure",
+        figure_number = "figures-si",
+        height = 15,
+        dpi = 600
+      )
+    },
+    format = "file"
+  ),
+  tar_target(
+    name = save_fuel_demand_table_si,
+    command = {
+      if (length(si_dem_scens) != 2) targets::tar_cancel()
+      simple_fwrite_repo(
+        fuel_demand_table_si,
+        NULL,
+        "fuel_demand_summary_2020_2045_si.csv",
+        save_path = save_path,
+        file_type = "figure",
+        figure_number = "figures-si"
+      )
+    },
     format = "file"
   ),
   tar_target(
@@ -3414,10 +3846,11 @@ list(
       plot_npv_labor_oilpx(
         main_path,
         save_path,
-        state_ghg_output,
+        recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
         dt_ghg_2019,
-        annual_all_impacts_labor,
-        variant = "2020ppx"
+        recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+        variant = "2020ppx",
+        dem_slot_labels = main_slot_labels
       ),
       NULL,
       "state_npv_labor_fig_2020ppx",
@@ -3438,10 +3871,11 @@ list(
       plot_npv_labor_oilpx(
         main_path,
         save_path,
-        state_ghg_output,
+        recode_dem_scens_for_figs(state_ghg_output, main_dem_scens, reference_demand_scenario),
         dt_ghg_2019,
-        annual_all_impacts_labor,
-        variant = "bartik"
+        recode_dem_scens_for_figs(annual_all_impacts_labor, main_dem_scens, reference_demand_scenario),
+        variant = "bartik",
+        dem_slot_labels = main_slot_labels
       ),
       NULL,
       "state_npv_labor_fig_2020ppx_bartik",
@@ -3454,5 +3888,274 @@ list(
       extra_subfolder = "labor-figures"
     ),
     format = "file"
-  )
+  ),
+
+  # ---- Revision: CEC imports/exports and CDTFA sales (extra outputs) ----
+  # processed table: saved to the data folder with the other processed
+  # stocks-flows data (not to outputs/)
+  tar_target(
+    name = save_cec_movements_annual,
+    command = simple_fwrite_repo(
+      cec_movements_annual,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_annual.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_annual,
+    command = plot_annual_cec_movements(cec_movements_annual)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_annual,
+    command = simple_ggsave_repo(
+      fig_cec_movements_annual,
+      NULL,
+      "cec_movements_annual",
+      width = 9,
+      height = 8,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_cec_movements_state,
+    command = simple_fwrite_repo(
+      cec_movements_state,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_state.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_state,
+    command = plot_state_cec_movements(cec_movements_state)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_state,
+    command = simple_ggsave_repo(
+      fig_cec_movements_state,
+      NULL,
+      "cec_movements_state",
+      width = 9,
+      height = 8,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  # flows into and out of each cluster (incl. north-south transfers) and
+  # interstate exports by pipeline line: processed tables saved to the data
+  # folder, as above
+  tar_target(
+    name = save_cec_movements_cluster,
+    command = simple_fwrite_repo(
+      cec_movements_cluster,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_movements_cluster.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_cluster,
+    command = plot_cec_cluster_movements(cec_movements_cluster)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_cluster,
+    command = simple_ggsave_repo(
+      fig_cec_movements_cluster,
+      NULL,
+      "cec_movements_cluster",
+      width = 9,
+      height = 9,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = save_cec_interstate_exports_by_line,
+    command = simple_fwrite_repo(
+      cec_interstate_exports_by_line,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cec_interstate_exports_by_line.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_interstate_exports_by_line,
+    command = plot_cec_interstate_exports_by_line(cec_interstate_exports_by_line)
+  ),
+  tar_target(
+    name = save_fig_cec_interstate_exports_by_line,
+    command = simple_ggsave_repo(
+      fig_cec_interstate_exports_by_line,
+      NULL,
+      "cec_interstate_exports_by_line",
+      width = 9,
+      height = 9,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cec_movements_transfers,
+    command = plot_cec_cluster_transfers(cec_movements_cluster)
+  ),
+  tar_target(
+    name = save_fig_cec_movements_transfers,
+    command = simple_ggsave_repo(
+      fig_cec_movements_transfers,
+      NULL,
+      "cec_movements_transfers",
+      width = 10,
+      height = 4.5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "imports-exports"
+    ),
+    format = "file"
+  ),
+  # processed table: saved to the data folder with the other processed
+  # stocks-flows data (not to outputs/)
+  tar_target(
+    name = save_cdtfa_annual,
+    command = simple_fwrite_repo(
+      cdtfa_annual,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "cdtfa_annual.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_cdtfa_annual,
+    command = plot_cdtfa_annual(cdtfa_annual)
+  ),
+  tar_target(
+    name = save_fig_cdtfa_annual,
+    command = simple_ggsave_repo(
+      fig_cdtfa_annual,
+      NULL,
+      "cdtfa_annual",
+      width = 8,
+      height = 4,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cdtfa"
+    ),
+    format = "file"
+  ),
+
+  # fuel balance check: production + imports - exports vs CDTFA sales
+  # (R/data-processing/fuel_balance.R; always the newest Fuel Watch and movements data)
+  tar_target(
+    name = fuel_balance,
+    command = get_fuel_balance(dt_fw_2026, cec_movements_state, cdtfa_annual, raw_cec_consumption_summary, carbob_factor)
+  ),
+  tar_target(
+    name = save_fuel_balance,
+    command = simple_fwrite_repo(
+      fuel_balance,
+      folder_path = file.path(main_path, "data-files/stocks-flows/processed"),
+      filename = "fuel_balance_annual.csv"
+    ),
+    format = "file"
+  ),
+  tar_target(
+    name = fig_fuel_balance,
+    command = plot_fuel_balance(fuel_balance, carbob_factor)
+  ),
+  tar_target(
+    name = save_fig_fuel_balance,
+    command = simple_ggsave_repo(
+      fig_fuel_balance,
+      NULL,
+      "fuel_balance",
+      width = 11,
+      height = 6,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-balance"
+    ),
+    format = "file"
+  ),
+  # crude oil input to refineries by cluster, complete years (figure only;
+  # R/data-processing/fuel_watch_2026.R; always the newest Fuel Watch data)
+  tar_target(
+    name = fw_annual_crude_input,
+    command = get_fw_annual_crude_input(dt_fw_2026)
+  ),
+  tar_target(
+    name = fig_fw_annual_crude_input,
+    command = plot_fw_annual_crude_input(fw_annual_crude_input)
+  ),
+  tar_target(
+    name = save_fig_fw_annual_crude_input,
+    command = simple_ggsave_repo(
+      fig_fw_annual_crude_input,
+      NULL,
+      "fw_crude_input_annual",
+      width = 9,
+      height = 5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-watch"
+    ),
+    format = "file"
+  ),
+  ## CEC demand forecast with the balance and CDTFA as history (figure only; the
+  ## model's 2020-2024 demand is still the placeholder)
+  tar_target(
+    name = fig_cec_demand_with_balance,
+    command = plot_cec_demand_with_balance(
+      cec_demand_state,
+      fuel_balance,
+      cec_gge_factors,
+      carbob_factor,
+      ei_gasoline,
+      ei_diesel,
+      ei_jet
+    )
+  ),
+  tar_target(
+    name = save_fig_cec_demand_with_balance,
+    command = simple_ggsave_repo(
+      fig_cec_demand_with_balance,
+      NULL,
+      "cec_demand_with_balance",
+      width = 12,
+      height = 6.5,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "cec-demand"
+    ),
+    format = "file"
+  ),
+
+  # ---- SI figures for the other demand scenarios (targets_si_figures.R) ----
+  si_figure_targets
 )

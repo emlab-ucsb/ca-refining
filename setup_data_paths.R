@@ -300,4 +300,5 @@ reconfigure_data_path <- function() {
 }
 
 # Main execution - automatically find data path
-main_path <- find_data_path()
+# (named data_main_path so it doesn't clash with the main_path target in _targets.R)
+data_main_path <- find_data_path()

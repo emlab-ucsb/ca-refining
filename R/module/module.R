@@ -118,7 +118,8 @@ main_refining_module <- function(dem_scens,
         # limit drop-in gasoline demand to limit (if exceeded)
 
         re_gjd_dem[, tot_bge := sum(consumption_bge)]
-        re_gjd_dem[, perc_bge := consumption_bge / sum(consumption_bge)]
+        # share of each renewable fuel; 0 when there is no renewable demand (avoids 0/0)
+        re_gjd_dem[, perc_bge := fifelse(tot_bge > 0, consumption_bge / tot_bge, 0)]
         re_gjd_dem[, rem_bge := tot_bge - re_gjd_dem[fuel == "drop-in gasoline", consumption_bge]]
 
         re_gjd_dem[fuel == "drop-in gasoline", consumption_bge := ifelse(perc_bge > drop_in_perc,
@@ -246,12 +247,12 @@ main_refining_module <- function(dem_scens,
             temp_exports[, export_bge := export_crude_bge * bge_perc]
             temp_exports[fuel == "gasoline", export_bbl := export_bge]
             temp_exports[fuel == "diesel", export_bbl := export_bge * (ei_gasoline / ei_diesel)]
-            temp_exports[fuel == "jet", export_bbl := export_bge * (ei_jet / ei_diesel)]
+            temp_exports[fuel == "jet", export_bbl := export_bge * (ei_gasoline / ei_jet)]
 
             # add exports to demand
             equiv_demand <- equiv_demand[temp_exports[, .(region, fuel, export_bge, export_bbl)], on = c("fuel_equiv" = "fuel", "region")]
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
 
             crude_cdu <- crude_cdu[, .(demand_scenario, region, total_crude_demand_bbl, cdu)]
@@ -260,8 +261,8 @@ main_refining_module <- function(dem_scens,
           if (ref_scens[k] == "historic exports") {
             # merge with historic exports
             equiv_demand <- equiv_demand[ave_refined_exports[, .(region, fuel, export_bge, export_bbl)], on = c("fuel_equiv" = "fuel", "region")]
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
             # use heat intensity equation method to solve for equiv crude demand
             crude_equiv <- dcast(equiv_demand, demand_scenario + region + year ~ fuel_equiv, value.var = "total_consumption_bbl")
@@ -278,8 +279,8 @@ main_refining_module <- function(dem_scens,
           if (ref_scens[k] == "low exports") {
             # merge with forecasted declining exports
             equiv_demand <- equiv_demand[ts_exports, on = c("fuel_equiv" = "fuel", "region", "year"), nomatch = 0]
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
             # use heat intensity equation method to solve for equiv crude demand
             crude_equiv <- dcast(equiv_demand, demand_scenario + region + year ~ fuel_equiv, value.var = "total_consumption_bbl")
@@ -366,13 +367,13 @@ main_refining_module <- function(dem_scens,
             temp_exports[, export_bge := export_crude_bge * bge_perc]
             temp_exports[fuel == "gasoline", export_bbl := export_bge]
             temp_exports[fuel == "diesel", export_bbl := export_bge * (ei_gasoline / ei_diesel)]
-            temp_exports[fuel == "jet", export_bbl := export_bge * (ei_jet / ei_diesel)]
+            temp_exports[fuel == "jet", export_bbl := export_bge * (ei_gasoline / ei_jet)]
 
             # add exports to demand
             equiv_demand <- equiv_demand[temp_exports[, .(region, fuel, export_bge, export_bbl)], on = c("fuel_equiv" = "fuel", "region")]
 
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
             crude_cdu <- crude_cdu[, .(demand_scenario, region, total_crude_demand_bbl, cdu)]
           }
@@ -380,8 +381,8 @@ main_refining_module <- function(dem_scens,
           if (ref_scens[k] == "historic exports") {
             # merge with historic exports
             equiv_demand <- equiv_demand[ave_refined_exports[, .(region, fuel, export_bge, export_bbl)], on = c("fuel_equiv" = "fuel", "region")]
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
             # use heat intensity equation method to solve for equiv crude demand
             crude_equiv <- dcast(equiv_demand, demand_scenario + region + year ~ fuel_equiv, value.var = "total_consumption_bbl")
@@ -398,8 +399,8 @@ main_refining_module <- function(dem_scens,
           if (ref_scens[k] == "low exports") {
             # merge with forecasted declining exports
             equiv_demand <- equiv_demand[ts_exports, on = c("fuel_equiv" = "fuel", "region", "year"), nomatch = 0]
-            equiv_demand[, total_consumption_bge := equiv_consumption_bge + abs(export_bge)]
-            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + abs(export_bbl)]
+            equiv_demand[, total_consumption_bge := equiv_consumption_bge + export_bge]
+            equiv_demand[, total_consumption_bbl := equiv_consumption_bbl + export_bbl]
 
             # use heat intensity equation method to solve for equiv crude demand
             crude_equiv <- dcast(equiv_demand, demand_scenario + region + year ~ fuel_equiv, value.var = "total_consumption_bbl")
