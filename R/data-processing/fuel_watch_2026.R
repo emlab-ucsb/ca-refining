@@ -285,3 +285,70 @@ plot_fw_alpha_implied_crude <- function(fw_alpha_implied_crude) {
       plot.caption = ggplot2::element_text(hjust = 0)
     )
 }
+
+# Reference crude input (historical CUF x operating capacity) vs reported ----------
+# The Reference (Historic Production) fixes each cluster's crude input at its
+# historical CUF (ave_region_cdu: average crude input over historic_production_years
+# / capacity table) times that year's operating crude capacity (module.R). This
+# compares that with reported Fuel Watch crude input (fw_annual_crude_input).
+get_reference_crude_check <- function(ave_region_cdu, dt_refcap, dt_renref, fw_annual_crude_input, historic_production_years) {
+  cap <- get_operating_capacity_by_year(dt_refcap, dt_renref, sort(unique(fw_annual_crude_input$year)))
+  out <- merge(cap, ave_region_cdu[, .(region, cuf = ave_hist_cdu)], by = "region")
+  out[, reference_crude_bbl := cuf * barrels_per_year]
+  out <- merge(out, fw_annual_crude_input, by = c("year", "region"))
+  out[, pct_diff := 100 * (reference_crude_bbl / crude_bbl - 1)]
+  out[, cuf_years := avg_years_label(historic_production_years)]
+  data.table::setorder(out, region, year)
+  out[]
+}
+
+# plot: reported crude input (bars), Reference crude (line), operating capacity (dashed)
+plot_reference_crude_check <- function(reference_crude_check) {
+  d <- data.table::copy(reference_crude_check)
+  state <- d[, .(crude_bbl = sum(crude_bbl), reference_crude_bbl = sum(reference_crude_bbl), barrels_per_year = sum(barrels_per_year)), by = year]
+  state[, region := "Statewide"]
+  cols <- c("year", "region", "crude_bbl", "reference_crude_bbl", "barrels_per_year")
+  d <- rbind(d[, ..cols], state[, ..cols])
+  d[, region := factor(region, levels = c("North", "South", "Statewide"))]
+  cuf <- unique(reference_crude_check[, .(region, cuf)])
+  cuf_text <- paste0(cuf$region, " ", sprintf("%.3f", cuf$cuf), collapse = ", ")
+  ref_lab <- paste0("Reference crude input (", unique(reference_crude_check$cuf_years), " CUF x operating capacity)")
+  cap_lab <- "Operating crude capacity (model)"
+
+  ggplot2::ggplot(d, ggplot2::aes(x = year)) +
+    ggplot2::geom_col(ggplot2::aes(y = crude_bbl / 1e6, fill = "Reported crude input"), width = 0.8) +
+    ggplot2::geom_line(ggplot2::aes(y = barrels_per_year / 1e6, color = cap_lab, linetype = cap_lab), linewidth = 0.6) +
+    ggplot2::geom_line(ggplot2::aes(y = reference_crude_bbl / 1e6, color = ref_lab, linetype = ref_lab), linewidth = 0.8) +
+    ggplot2::geom_point(ggplot2::aes(y = reference_crude_bbl / 1e6, color = ref_lab), size = 1.3) +
+    ggplot2::facet_wrap(~region, nrow = 1) +
+    ggplot2::scale_x_continuous(breaks = seq(2014, max(d$year), 2)) +
+    ggplot2::scale_y_continuous(labels = scales::comma, limits = c(0, NA), expand = ggplot2::expansion(mult = c(0, 0.05))) +
+    ggplot2::scale_fill_manual(values = c("Reported crude input" = "grey75")) +
+    ggplot2::scale_color_manual(values = stats::setNames(c("black", "grey40"), c(ref_lab, cap_lab)), breaks = c(ref_lab, cap_lab)) +
+    ggplot2::scale_linetype_manual(values = stats::setNames(c("solid", "22"), c(ref_lab, cap_lab)), breaks = c(ref_lab, cap_lab)) +
+    ggplot2::labs(
+      title = "Reference crude input (historical CUF x operating capacity) vs reported crude input",
+      subtitle = paste0(
+        "The Reference (Historic Production) fixes each cluster's capacity utilization factor (CUF) at its historical average\n",
+        "and applies it to the crude capacity operating in each year."
+      ),
+      x = NULL,
+      y = "Million barrels per year",
+      fill = NULL,
+      color = NULL,
+      linetype = NULL,
+      caption = paste0(
+        "CUF = average crude input over ", unique(reference_crude_check$cuf_years), " / capacity in the refinery capacity table (as in the model): ", cuf_text, ".\n",
+        "Operating capacity: refinery capacity table minus converted capacity from each conversion's year, Santa Maria removed from 2023 (as in the model).\n",
+        "Outages and closures not in the capacity tables are not reflected. Reported crude input: CEC Weekly Fuels Watch, Refinery Input, crude oil, complete years. Statewide = North + South."
+      )
+    ) +
+    theme_line +
+    ggplot2::theme(
+      legend.position = "bottom",
+      legend.box = "horizontal",
+      legend.spacing.x = ggplot2::unit(0.4, "cm"),
+      plot.caption = ggplot2::element_text(hjust = 0)
+    ) +
+    ggplot2::guides(fill = ggplot2::guide_legend(order = 2), color = ggplot2::guide_legend(order = 1), linetype = ggplot2::guide_legend(order = 1))
+}

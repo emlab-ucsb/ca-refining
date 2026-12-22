@@ -257,6 +257,8 @@ fw_crude_input_annual.png,results/figures/extra/fuel-watch,NO
 fw_crude_input_annual.pdf,results/figures/extra/fuel-watch,NO
 fw_alpha_implied_crude.png,results/figures/extra/fuel-watch,NO
 fw_alpha_implied_crude.pdf,results/figures/extra/fuel-watch,NO
+reference_crude_check.png,results/figures/extra/fuel-watch,NO
+reference_crude_check.pdf,results/figures/extra/fuel-watch,NO
 state_refining_production.csv,tables/other,NO
 state_refining_consumption.csv,tables/other,NO
 state_refining_ghg.csv,tables/other,NO

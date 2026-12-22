@@ -4158,6 +4158,38 @@ list(
     ),
     format = "file"
   ),
+  # Reference crude input (historical CUF x operating capacity by year) vs
+  # reported crude input (figure only; R/data-processing/fuel_watch_2026.R)
+  tar_target(
+    name = reference_crude_check,
+    command = get_reference_crude_check(
+      ave_region_cdu,
+      dt_refcap,
+      dt_renref,
+      fw_annual_crude_input,
+      historic_production_years
+    )
+  ),
+  tar_target(
+    name = fig_reference_crude_check,
+    command = plot_reference_crude_check(reference_crude_check)
+  ),
+  tar_target(
+    name = save_fig_reference_crude_check,
+    command = simple_ggsave_repo(
+      fig_reference_crude_check,
+      NULL,
+      "reference_crude_check",
+      width = 11,
+      height = 6,
+      dpi = 300,
+      save_path = save_path,
+      file_type = "figure",
+      figure_number = "extra",
+      extra_subfolder = "fuel-watch"
+    ),
+    format = "file"
+  ),
   ## CEC demand forecast with the balance and CDTFA as history (figure only; the
   ## model's 2020-2024 CEC demand is the balance's main series)
   tar_target(

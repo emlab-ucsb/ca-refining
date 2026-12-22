@@ -555,3 +555,24 @@ create_time_series_exports <- function(refined_movements_annual, region_fuel_rat
 
   ts_exports
 }
+
+
+# operating crude capacity by cluster and year ----------------------------------
+# Same rules the module applies year by year (module.R, "get operating
+# refineries in year"): start from the refinery capacity table (dt_refcap),
+# subtract each conversion's retired crude capacity from its installation year
+# (dt_renref), and drop Santa Maria from 2023 (module.R: i >= 4 with model years
+# from 2020). Ignores the module's endogenous changes (delayed conversions when
+# CUF > 1, retirements when CUF < ref_threshold).
+get_operating_capacity_by_year <- function(dt_refcap, dt_renref, years) {
+  data.table::rbindlist(lapply(years, function(y) {
+    cap <- merge(
+      data.table::copy(dt_refcap)[, .(refinery_name, region, barrels_per_day)],
+      dt_renref[installation_year <= y, .(refinery_name, retired_capacity_bpd)],
+      by = "refinery_name", all.x = TRUE
+    )
+    cap[!is.na(retired_capacity_bpd), barrels_per_day := barrels_per_day - retired_capacity_bpd]
+    if (y >= 2023) cap <- cap[refinery_name != "Phillips 66, Santa Maria Refinery"]
+    cap[barrels_per_day > 0, .(year = y, barrels_per_year = sum(barrels_per_day) * 365), by = region]
+  }))
+}
