@@ -196,68 +196,92 @@ plot_fw_annual_crude_input <- function(fw_annual_crude_input) {
 # For each cluster and complete year: reported crude input vs the crude implied by
 # Fuel Watch production of gasoline, diesel and jet with the model's energy-balance
 # equation (module.R): crude = (gasoline x ei_gasoline + diesel x ei_diesel +
-# jet x ei_jet) / (ei_crude - alpha). alpha is the model's coef by cluster
-# (crude_refined_region), so it follows fuel_watch_data; products and crude input
-# are always the newest Fuel Watch data (same years as fw_annual_crude_input).
-# Gasoline is adjusted as in the model (reformulated x 0.9).
-get_fw_alpha_implied_crude <- function(dt_fw_2026, crude_refined_region, crude_refined_week,
-                                       ei_crude, ei_gasoline, ei_diesel, ei_jet) {
-  prod_week <- calculate_weekly_refined_products(dt_fw_2026)
-  cw <- calculate_weekly_refined_crude(dt_fw_2026, prod_week, ei_crude, ei_gasoline, ei_diesel, ei_jet)
+# jet x ei_jet) / (ei_crude - alpha), for three alphas (coef by cluster, as in
+# calculate_ref_region_ratio()):
+#   - submitted: all weeks of the old Fuel Watch file (2014-01 to 2020-04), the
+#     alpha behind the submitted results (= crude_refined_region with
+#     fuel_watch_data = "2020")
+#   - 2015-2019 (the period the SI gives), from the newest Fuel Watch data
+#   - 2020-2024, from the newest Fuel Watch data
+# Products and crude input are always the newest Fuel Watch data (same years as
+# fw_annual_crude_input). Gasoline is adjusted as in the model (reformulated x 0.9).
+get_fw_alpha_implied_crude <- function(dt_fw_2020, dt_fw_2026, ei_crude, ei_gasoline, ei_diesel, ei_jet) {
+  cw_old <- calculate_weekly_refined_crude(dt_fw_2020, calculate_weekly_refined_products(dt_fw_2020), ei_crude, ei_gasoline, ei_diesel, ei_jet)
+  cw <- calculate_weekly_refined_crude(dt_fw_2026, calculate_weekly_refined_products(dt_fw_2026), ei_crude, ei_gasoline, ei_diesel, ei_jet)
+
+  # alpha by cluster from a set of weeks
+  get_alpha <- function(x) {
+    tot <- x[, lapply(.SD, sum, na.rm = TRUE), by = region, .SDcols = c("crude_bbl", "gasoline", "diesel", "jet")]
+    tot[, .(region, coef = ((crude_bbl * ei_crude) - (gasoline * ei_gasoline) - (diesel * ei_diesel) - (jet * ei_jet)) / crude_bbl)]
+  }
+  alphas <- data.table::rbindlist(list(
+    get_alpha(cw_old)[, alpha_years := paste0("Submitted (all weeks ", paste(format(range(cw_old$date), "%Y-%m"), collapse = " to "), ")")],
+    get_alpha(cw[year %in% 2015:2019])[, alpha_years := "2015-2019"],
+    get_alpha(cw[year %in% 2020:2024])[, alpha_years := "2020-2024"]
+  ))
+
   cw <- cw[year %in% get_fw_complete_years(cw)]
   annual <- cw[, lapply(.SD, sum, na.rm = TRUE),
     by = .(year, region),
     .SDcols = c("crude_bbl", "gasoline", "diesel", "jet")
   ]
-  annual <- merge(annual, crude_refined_region[, .(region, coef)], by = "region")
+  annual <- merge(annual, alphas, by = "region", allow.cartesian = TRUE)
   annual[, implied_crude_bbl := (gasoline * ei_gasoline + diesel * ei_diesel + jet * ei_jet) / (ei_crude - coef)]
   annual[, pct_diff := 100 * (implied_crude_bbl / crude_bbl - 1)]
-  # weeks alpha was estimated from (all weeks of the Fuel Watch data the model uses)
-  annual[, alpha_weeks := paste(format(range(crude_refined_week$date), "%Y-%m"), collapse = " to ")]
-  data.table::setorder(annual, region, year)
+  annual[, alpha_years := factor(alpha_years, levels = unique(alphas$alpha_years))]
+  data.table::setorder(annual, alpha_years, region, year)
   annual[]
 }
 
-# plot: reported vs implied crude input, North, South and statewide
+# plot: reported vs implied crude input (one line per alpha), North, South and statewide
 plot_fw_alpha_implied_crude <- function(fw_alpha_implied_crude) {
   d <- data.table::copy(fw_alpha_implied_crude)
-  state <- d[, .(crude_bbl = sum(crude_bbl), implied_crude_bbl = sum(implied_crude_bbl)), by = year]
+  state <- d[, .(crude_bbl = sum(crude_bbl), implied_crude_bbl = sum(implied_crude_bbl)), by = .(year, alpha_years)]
   state[, region := "Statewide"]
-  d <- rbind(d[, .(year, region, crude_bbl, implied_crude_bbl)], state[, .(year, region, crude_bbl, implied_crude_bbl)])
+  cols <- c("year", "region", "alpha_years", "crude_bbl", "implied_crude_bbl")
+  d <- rbind(d[, ..cols], state[, ..cols])
   d[, region := factor(region, levels = c("North", "South", "Statewide"))]
-  alpha <- unique(fw_alpha_implied_crude[, .(region, coef)])
-  alpha_text <- paste0(alpha$region, " ", sprintf("%.3f", alpha$coef), collapse = ", ")
+  reported <- unique(d[, .(year, region, crude_bbl)])
 
-  ggplot2::ggplot(d, ggplot2::aes(x = year)) +
-    ggplot2::geom_col(ggplot2::aes(y = crude_bbl / 1e6, fill = "Reported crude input"), width = 0.8) +
-    ggplot2::geom_line(ggplot2::aes(y = implied_crude_bbl / 1e6, color = "Implied by refinery production (energy balance)"), linewidth = 0.7) +
-    ggplot2::geom_point(ggplot2::aes(y = implied_crude_bbl / 1e6, color = "Implied by refinery production (energy balance)"), size = 1.5) +
+  alpha <- unique(fw_alpha_implied_crude[, .(alpha_years, region, coef)])
+  alpha_text <- alpha[, .(txt = paste0(alpha_years[1], ": ", paste0(region, " ", sprintf("%.3f", coef), collapse = ", "))), by = alpha_years]$txt
+  line_cols <- stats::setNames(c("black", "#0072B2", "#D55E00"), levels(d$alpha_years))
+
+  ggplot2::ggplot() +
+    ggplot2::geom_col(data = reported, ggplot2::aes(x = year, y = crude_bbl / 1e6, fill = "Reported crude input"), width = 0.8) +
+    # submitted drawn thicker and 2015-2019 dashed: the two nearly coincide
+    ggplot2::geom_line(data = d, ggplot2::aes(x = year, y = implied_crude_bbl / 1e6, color = alpha_years, linetype = alpha_years, linewidth = alpha_years)) +
+    ggplot2::geom_point(data = d, ggplot2::aes(x = year, y = implied_crude_bbl / 1e6, color = alpha_years), size = 1.1) +
     ggplot2::facet_wrap(~region, nrow = 1) +
     ggplot2::scale_x_continuous(breaks = seq(2014, max(d$year), 2)) +
     ggplot2::scale_y_continuous(labels = scales::comma, expand = ggplot2::expansion(mult = c(0, 0.05))) +
     ggplot2::scale_fill_manual(values = c("Reported crude input" = "grey75")) +
-    ggplot2::scale_color_manual(values = c("Implied by refinery production (energy balance)" = "black")) +
+    ggplot2::scale_color_manual(values = line_cols) +
+    ggplot2::scale_linetype_manual(values = stats::setNames(c("solid", "22", "solid"), names(line_cols))) +
+    ggplot2::scale_linewidth_manual(values = stats::setNames(c(1.4, 0.7, 0.7), names(line_cols))) +
     ggplot2::labs(
       title = "Crude oil input to California refineries: reported vs implied by refinery production",
-      subtitle = paste(
-        "Implied crude = (gasoline x ei_gasoline + diesel x ei_diesel + jet x ei_jet) / (ei_crude - alpha),",
-        "the equation the model uses to convert fuel volumes to crude."
+      subtitle = paste0(
+        "Lines: implied crude = (gasoline x ei_gasoline + diesel x ei_diesel + jet x ei_jet) / (ei_crude - alpha),\n",
+        "the equation the model uses to convert fuel volumes to crude, with alpha estimated from different years."
       ),
       x = NULL,
       y = "Million barrels per year",
       fill = NULL,
-      color = NULL,
+      color = "alpha estimated from:",
+      linetype = "alpha estimated from:",
+      linewidth = "alpha estimated from:",
       caption = paste0(
         "Source: CEC Weekly Fuels Watch (WFW_Data_Web_ADA.xlsx): Refinery Input (crude oil) and Refinery Production ",
         "(motor gasoline, reformulated x 0.9; distillates; jet fuel), complete calendar years only.\n",
-        "alpha (by cluster, as in the model): ", alpha_text, "; estimated from all weeks of the Fuel Watch data the model uses (",
-        unique(fw_alpha_implied_crude$alpha_weeks), ").\n",
-        "Statewide = North + South."
+        "alpha by cluster (", paste(alpha_text, collapse = "; "), ").\n",
+        "Submitted = the alpha behind the submitted results (old Fuel Watch file); the SI describes alpha as estimated from 2015-2019. Statewide = North + South."
       )
     ) +
     theme_line +
     ggplot2::theme(
       legend.position = "bottom",
+      legend.box = "vertical",
       plot.caption = ggplot2::element_text(hjust = 0)
     )
 }

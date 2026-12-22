@@ -4125,13 +4125,13 @@ list(
     format = "file"
   ),
   # reported crude input vs crude implied by refinery production with the model's
-  # energy-balance equation and alpha (figure only; R/data-processing/fuel_watch_2026.R)
+  # energy-balance equation, for three alphas: submitted (old file, all weeks),
+  # 2015-2019, 2020-2024 (figure only; R/data-processing/fuel_watch_2026.R)
   tar_target(
     name = fw_alpha_implied_crude,
     command = get_fw_alpha_implied_crude(
+      dt_fw_2020,
       dt_fw_2026,
-      crude_refined_region,
-      crude_refined_week,
       ei_crude,
       ei_gasoline,
       ei_diesel,
