@@ -118,8 +118,8 @@ list(
   ## Demand projections
   ## "its" = ITS (Brown et al. 2021) BAU and LC1 + CEC 2017 jet (submitted results)
   ## "cec" = CEC 2025 IEPR forecast, scenarios Base, AATE2, AATE3, AATE4
-  ##         (R/data-processing/cec_demand_forecast_2025.R; renewables and
-  ##         2020-2024 are placeholders, see that file)
+  ##         (R/data-processing/cec_demand_forecast_2025.R; 2020-2024 = historical
+  ##         fuel balance; renewables are a placeholder, see that file)
   tar_target(name = demand_projections, command = "its"), ## UPDATE WITH ("its" or "cec")
   ## CEC runs: Reference = Base demand + historic production; main-text figures
   ## show main_dem_scens, the SI shows the other scenarios
@@ -1319,8 +1319,7 @@ list(
     name = cec_demand_state,
     command = get_cec_demand_state(
       raw_cec_demand_2025,
-      cec_gge_factors,
-      raw_cec_consumption_summary,
+      fuel_balance,
       carbob_factor,
       ei_gasoline,
       ei_diesel,
@@ -4160,7 +4159,7 @@ list(
     format = "file"
   ),
   ## CEC demand forecast with the balance and CDTFA as history (figure only; the
-  ## model's 2020-2024 demand is still the placeholder)
+  ## model's 2020-2024 CEC demand is the balance's main series)
   tar_target(
     name = fig_cec_demand_with_balance,
     command = plot_cec_demand_with_balance(

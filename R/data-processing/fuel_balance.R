@@ -192,8 +192,8 @@ plot_fuel_balance <- function(fuel_balance, carbob_factor) {
 # plot: CEC demand forecast with the balance and CDTFA as history -------------------
 # Same panels as plot_cec_demand_state() (million bge), but the years before the
 # forecast show the balance check's main series (production + imports - exports)
-# and CDTFA sales instead of the 2020-2024 placeholder. Figure only: the model's
-# 2020-2024 demand is still the placeholder.
+# and CDTFA sales from 2014. The model's 2020-2024 CEC demand is the same
+# balance series, but in GGE with the EIA energy ratios (get_cec_demand_state()).
 # Gallons -> GGE with the CEC's own factors (cec_gge_factors, from the forecast
 # file's README sheet), the factors behind the CEC forecast's GGE, so history and
 # forecast are on the same energy basis. bge = GGE / 42, as in cec_demand_state.
@@ -263,7 +263,7 @@ plot_cec_demand_with_balance <- function(cec_demand_state, fuel_balance, cec_gge
       caption = paste(
         "History: balance check main series (CEC Weekly Fuels Watch net production + CEC consolidated imports - exports; diesel = all distillates + all diesel movements), 2014-2025;",
         paste0("CDTFA taxable sales, 2017-2025 (diesel excludes dyed diesel; no jet). Gasoline on a CARBOB basis (x ", carbob_factor, "), as in the forecast. Forecast as in the CEC demand figure; the model's"),
-        "2020-2024 demand is still the placeholder (straight line to CEC 2025), not the history shown here.",
+        "2020-2024 demand is this balance series, converted to GGE with the EIA energy ratios instead (see Units).",
         "Diesel triangles: CDTFA taxable diesel + dyed diesel from the CEC California Transportation Fuel Consumption Summary (2020-06-01), which ends in 2019.",
         paste0(
           "Units: gallons -> GGE with the CEC's factors from the forecast file (CA_Planning_Library_2025_IEPR_Fuel_Demand_Forecast_ada.xlsx, README sheet): diesel ",

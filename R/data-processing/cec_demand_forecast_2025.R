@@ -13,9 +13,9 @@
 #   conversion-units.xlsx
 #     GGE conversion factors with unit labels, sent by CEC with the forecast
 #     (rounded). Unit labels are taken from here; factors from the README.
-#   California Transportion Fuel Consumption - Summary 2020-06-01 GDS_rename.xlsx
-#     CEC historical consumption, 2003-2019 (same file as file_raw_mil_jet). Used
-#     only for the 2020-2024 placeholder below.
+#   fuel_balance (R/data-processing/fuel_balance.R)
+#     Statewide production + imports - exports by fuel, 2014-2025. The main series
+#     is used for 2020-2024 (see below).
 #
 # Assumptions:
 #   - Gasoline: CEC gasoline is retail gasoline (10% ethanol); x carbob_factor
@@ -30,13 +30,12 @@
 #     renewable diesel, or SAF. These are set to 0 until CEC says how renewables
 #     are treated (see revision-data/cec_renewables_and_questions.md). With 0,
 #     renewable refineries get no renewable fuel demand.
-#   - PLACEHOLDER, 2020-2024: the forecast starts in 2025. 2020-2024 demand is a
-#     straight line from actual demand in an anchor year to the CEC 2025 value
-#     (per scenario). Anchors from the CEC consumption summary: gasoline and
-#     diesel 2019 (gasoline = finished + aviation gasoline, x carbob_factor;
-#     diesel = finished diesel, incl. dyed/off-road and biodiesel/renewable
-#     diesel); jet 2016 (commercial + military; the summary's last year with jet
-#     data). To be revisited with actual 2020-2024 data.
+#   - 2020-2024: the forecast starts in 2025. 2020-2024 demand is the historical
+#     balance, main series (Fuel Watch net production + CEC imports - exports;
+#     gasoline on a CARBOB basis; diesel = all distillates + all diesel movements,
+#     incl. renewable diesel and biodiesel; jet), the same in every scenario. The
+#     diesel balance after 2019 is below CDTFA taxable diesel and not yet
+#     explained.
 
 # fuels in the CEC forecast that refineries supply -> model fuel names
 cec_refinery_fuels <- c("Gasoline" = "gasoline", "Diesel" = "diesel", "Jet Fuel" = "jet")
@@ -116,14 +115,11 @@ read_cec_consumption_summary <- function(file) {
 # process: CEC demand in the demand_state format ----------------------------------
 get_cec_demand_state <- function(
   raw_cec_demand_2025,
-  cec_gge_factors,
-  raw_cec_consumption_summary,
+  fuel_balance,
   carbob_factor,
   ei_gasoline,
   ei_diesel,
-  ei_jet,
-  gasoline_diesel_anchor_year = 2019,
-  jet_anchor_year = 2016
+  ei_jet
 ) {
   fc <- data.table::copy(raw_cec_demand_2025)
 
@@ -134,24 +130,18 @@ get_cec_demand_state <- function(
   # retail gasoline -> CARBOB
   fc[fuel == "gasoline", consumption_gge := consumption_gge * carbob_factor]
 
-  # PLACEHOLDER 2020-2024: straight line from the anchor-year actual to CEC 2025
-  hist <- data.table::copy(raw_cec_consumption_summary)
-  gge <- function(f) cec_gge_factors[fuel_type == f, gge_per_unit]
-  anchors <- data.table::data.table(
-    fuel = c("gasoline", "diesel", "jet"),
-    anchor_year = c(gasoline_diesel_anchor_year, gasoline_diesel_anchor_year, jet_anchor_year)
-  )
-  anchors[, anchor_gge := c(
-    hist[year == gasoline_diesel_anchor_year, (finished_gasoline + data.table::fcoalesce(aviation_gasoline, 0)) * gge("Gasoline") * carbob_factor],
-    hist[year == gasoline_diesel_anchor_year, finished_diesel * gge("Diesel")],
-    hist[year == jet_anchor_year, (commercial_jet + military_jet) * gge("Jet Fuel")]
-  )]
-  stopifnot(nrow(anchors) == 3, !anyNA(anchors$anchor_gge))
+  # 2020-2024: historical balance (production + imports - exports), main series,
+  # the same in every scenario. Gasoline is already on a CARBOB basis. Gallons ->
+  # GGE with the same energy ratios used for GGE -> gallons below, so the model's
+  # 2020-2024 gallons equal the balance.
+  bal <- data.table::copy(fuel_balance)[main == TRUE & year %in% 2020:2024, .(fuel, year, balance_gal)]
+  stopifnot(nrow(bal) == 15, bal[, .N, by = .(fuel, year)][, all(N == 1)], !anyNA(bal$balance_gal))
+  bal[fuel == "gasoline", consumption_gge := balance_gal]
+  bal[fuel == "diesel", consumption_gge := balance_gal * (ei_diesel / ei_gasoline)]
+  bal[fuel == "jet", consumption_gge := balance_gal * (ei_jet / ei_gasoline)]
 
-  fill <- data.table::CJ(scenario = unique(fc$scenario), fuel = anchors$fuel, year = 2020:2024)
-  fill <- merge(fill, anchors, by = "fuel")
-  fill <- merge(fill, fc[year == 2025, .(scenario, fuel, gge_2025 = consumption_gge)], by = c("scenario", "fuel"))
-  fill[, consumption_gge := anchor_gge + (gge_2025 - anchor_gge) * (year - anchor_year) / (2025 - anchor_year)]
+  fill <- data.table::CJ(scenario = unique(fc$scenario), fuel = c("gasoline", "diesel", "jet"), year = 2020:2024)
+  fill <- merge(fill, bal[, .(fuel, year, consumption_gge)], by = c("fuel", "year"))
   demand <- data.table::rbindlist(list(fc, fill[, .(scenario, fuel, year, consumption_gge)]), use.names = TRUE)
 
   # PLACEHOLDER renewables: no separate renewable fuels in the CEC forecast
@@ -194,8 +184,8 @@ get_cec_demand_state <- function(
 }
 
 # plot: CEC demand input to the model, by fuel and scenario ------------------------
-# Lines by scenario; 2020-2024 (placeholder: straight line to CEC 2025) dashed,
-# CEC forecast years (2025-2045) solid.
+# Lines by scenario; 2020-2024 (historical balance) dashed, CEC forecast years
+# (2025-2045) solid.
 plot_cec_demand_state <- function(cec_demand_state, carbob_factor) {
   d <- data.table::copy(cec_demand_state)[fuel %in% c("gasoline", "diesel", "jet")]
   d[, fuel := as.character(fuel)]
@@ -208,7 +198,7 @@ plot_cec_demand_state <- function(cec_demand_state, carbob_factor) {
   d[, scenario := factor(scenario, levels = c("Base", "AATE2", "AATE3", "AATE4"))]
   # two overlapping segments so the dashed and solid lines meet at 2025
   d <- data.table::rbindlist(list(
-    d[year <= 2025][, period := "2020-2024: placeholder (straight line to CEC 2025)"],
+    d[year <= 2025][, period := "2020-2024: historical balance (production + imports - exports)"],
     d[year >= 2025][, period := "2025-2045: CEC 2025 IEPR forecast"]
   ))
 
@@ -230,8 +220,8 @@ plot_cec_demand_state <- function(cec_demand_state, carbob_factor) {
       caption = paste(
         paste0("Gasoline = CEC gasoline x ", carbob_factor, " (retail gasoline to CARBOB), all vehicle types incl. aviation and off-road. Diesel incl. off-road. Jet: all CEC jet fuel"),
         "(coverage of interstate and military aviation not yet known). E85, electricity, hydrogen, natural gas, and propane excluded.",
-        "PLACEHOLDERS: 2020-2024 is a straight line from actual 2019 (gasoline, diesel) or 2016 (jet; CEC consumption summary) to CEC 2025.",
-        "Renewable fuels (drop-in gasoline, renewable diesel, SAF) are set to 0 and not shown.",
+        "2020-2024: historical balance, main series (CEC Weekly Fuels Watch net production + CEC imports - exports; diesel = all distillates + all diesel movements), same in all scenarios.",
+        "PLACEHOLDER: renewable fuels (drop-in gasoline, renewable diesel, SAF) are set to 0 and not shown.",
         sep = "\n"
       )
     ) +

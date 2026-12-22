@@ -209,7 +209,7 @@ prep_its_demand_panels <- function(its_data, jet_data, intra_data) {
 
 # CEC 2025 IEPR demand panels. Refinery fuels (gasoline as CARBOB, diesel incl.
 # off-road, jet) come from cec_demand_state, the model input, 2020-2045 (2020-2024
-# is the placeholder line to CEC 2025). Other CEC fuels (electricity, hydrogen,
+# is the historical fuel balance). Other CEC fuels (electricity, hydrogen,
 # natural gas, propane) come from the forecast, 2025-2045. E85 and the ethanol
 # in retail gasoline are not shown. Renewable fuels are 0 in the placeholder and
 # not shown. The dashed line marks the forecast start (2025).
